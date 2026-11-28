@@ -1,0 +1,30 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Secrets (copy .env.example to .env)
+.env
+
+# Data is rebuilt by `make refresh`, never committed
+data/
+*.duckdb
+*.duckdb.wal
+*.parquet
+
+# dbt build output
+transform/target/
+transform/logs/
+transform/dbt_packages/
+logs/
+
+# Notebooks, editors, OS
+.ipynb_checkpoints/
+.vscode/
+.idea/
+.DS_Store
+
+# Frontend (team member C)
+node_modules/
+dist/
