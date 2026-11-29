@@ -13,7 +13,7 @@ export const API_BASE = String(import.meta.env.VITE_API_BASE || 'https://crimera
 
 // ---------------------------------------------------------------- server state (waking up)
 
-export type ServerState = 'unknown' | 'waking' | 'awake' | 'down';
+export type ServerState = 'unknown' | 'waking' | 'awake' | 'down' | 'demo';
 let serverState: ServerState = 'unknown';
 let wakingSince = 0;
 const listeners = new Set<() => void>();
@@ -73,7 +73,86 @@ function detailText(body: unknown, status: number): string {
   return `The server answered HTTP ${status}.`;
 }
 
+// ---------------------------------------------------------------- offline demo mode (saved answers)
+//
+// Real answers recorded from the live API (scripts/record_demo_data.py -> public/demo-data/). They are used
+// when the page is opened with ?demo=1, or automatically when the API can't be reached after the wake-up
+// wait (venue wifi, a sleeping server). The banner always says so.
+
+export const DEMO_FORCED = typeof window !== 'undefined'
+  && (new URLSearchParams(window.location.search).has('demo') || /[#&?]demo=1/.test(window.location.hash));
+
+export interface DemoIndex { recordedAt: string; api: string; dataAsOf: string | null; files: string[] }
+let demoIndex: Promise<DemoIndex | null> | null = null;
+export function loadDemoIndex(): Promise<DemoIndex | null> {
+  demoIndex ??= fetch(`${import.meta.env.BASE_URL}demo-data/index.json`).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  return demoIndex;
+}
+
+/** Which saved answer stands in for a request, or null when there is none. */
+export function demoKey(path: string, init: RequestInit = {}): string | null {
+  const [route, query = ''] = path.split('?');
+  const q = new URLSearchParams(query);
+  let body: Record<string, unknown> = {};
+  try { body = init.body ? JSON.parse(String(init.body)) : {}; } catch { body = {}; }
+  const hazard = typeof body.hazard === 'string' ? body.hazard : q.get('hazard') ?? '';
+  switch (route) {
+    case '/api/risk/meta': return 'risk_meta';
+    case '/api/data/status': return 'data_status';
+    case '/api/risk/heatmap': return `heatmap_${['walk', 'park', 'home'].includes(q.get('lens') ?? '') ? q.get('lens') : 'walk'}`;
+    case '/api/routes': return 'routes';
+    case '/api/routes/timeline': return 'timeline';
+    case '/api/parking': return 'parking';
+    case '/api/assistant/status': return 'assistant_status';
+    case '/api/assistant': {
+      const m = String(body.message ?? '').toLowerCase();
+      if (/\b(where (should|can|do) i park|parking|park (near|by|around|close to))\b/.test(m)) return 'assistant_parking';
+      if (/^(how is|how's|what about|is [a-z])/.test(m) && !/\b(from|to)\b/.test(m)) return 'assistant_area';
+      return 'assistant_route';
+    }
+    case '/api/alerts/active': return 'alerts_active';
+    case '/api/alerts': return 'alerts_areas';
+    case '/api/alerts/status': return 'alerts_status';
+    case '/api/hazards': return 'hazards';
+    case '/api/safe-places': return 'safe_places';
+    case '/api/safe-places/nearest': return `nearest_${hazard || 'earthquake'}`;
+    case '/api/hazard-zones': return 'hazard_zones';
+    case '/api/outlook': return 'outlook';
+    case '/api/hazard-grid': return `hazard_grid_${hazard || 'flood'}`;
+    case '/api/safe-areas': return `safe_areas_${hazard || 'tsunami'}`;
+    case '/api/simulate/presets': return 'sim_presets';
+    case '/api/simulate': return `sim_${hazard}`;
+    default: return null;
+  }
+}
+
+async function savedAnswer<T>(path: string, init: RequestInit): Promise<T | null> {
+  const index = await loadDemoIndex();
+  const key = demoKey(path, init);
+  if (!index || !key || !index.files.includes(key)) return null;
+  const r = await fetch(`${import.meta.env.BASE_URL}demo-data/${key}.json`).catch(() => null);
+  return r && r.ok ? (r.json() as Promise<T>) : null;
+}
+
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  if (DEMO_FORCED) {
+    const saved = await savedAnswer<T>(path, init);
+    if (saved) { setServerState('demo'); return saved; }
+    throw new ApiError('Not in the saved demo answers: open the page without ?demo=1 for live data.', 404);
+  }
+  try {
+    return await liveRequest<T>(path, init);
+  } catch (e) {
+    // The API can't be reached at all: fall back to the saved answers so a demo can go on.
+    if (e instanceof ApiError && e.status === null) {
+      const saved = await savedAnswer<T>(path, init);
+      if (saved) { setServerState('demo'); return saved; }
+    }
+    throw e;
+  }
+}
+
+async function liveRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
   const started = Date.now();
   let attempt = 0;
   const signal = init.signal ?? undefined;

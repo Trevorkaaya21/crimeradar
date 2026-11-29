@@ -1,7 +1,7 @@
 // Floating pieces over the map: boot screen, server wake-up banner, toast, pick banner and the map buttons.
 
 import { useEffect, useState } from 'react';
-import { useServerState } from '../api';
+import { DEMO_FORCED, loadDemoIndex, useServerState } from '../api';
 import { Floating, Icon, Logo } from './ui';
 
 export function Boot({ error, onRetry }: { error: string | null; onRetry: () => void }) {
@@ -47,6 +47,20 @@ export function ServerBanner() {
     const t = window.setInterval(() => setNow(Date.now()), 1000);
     return () => window.clearInterval(t);
   }, [state]);
+  const [recorded, setRecorded] = useState<string | null>(null);
+  useEffect(() => {
+    if (state === 'demo') void loadDemoIndex().then((i) => setRecorded(i ? i.recordedAt.slice(0, 10) : null));
+  }, [state]);
+  if (state === 'demo') {
+    return (
+      <div className="server-banner is-demo" role="status" aria-live="polite">
+        <Icon name="alert" className="icon-sm" />
+        <span><b>Offline demo mode:</b> showing answers saved from the live API{recorded ? ` on ${recorded}` : ''} for the
+          scripted demo (Pike Place to Capitol Hill, parking at Lumen Field, the simulator presets).
+          {DEMO_FORCED ? ' Open the page without ?demo=1 for live data.' : ' Live data comes back when the server answers.'}</span>
+      </div>
+    );
+  }
   if (state !== 'waking' && state !== 'down') return null;
   const secs = Math.max(0, Math.round((now - since) / 1000));
   return (

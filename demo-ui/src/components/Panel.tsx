@@ -26,10 +26,12 @@ interface Props {
 
 export function ServerPill() {
   const { state } = useServerState();
-  const label = state === 'awake' ? 'Live API' : state === 'waking' ? 'Waking up' : state === 'down' ? 'API offline' : 'Connecting';
+  const label = state === 'awake' ? 'Live API' : state === 'waking' ? 'Waking up' : state === 'down' ? 'API offline'
+    : state === 'demo' ? 'Saved answers' : 'Connecting';
   const title = state === 'awake' ? 'Connected to the CrimeRadar API.'
     : state === 'waking' ? 'The free server sleeps when idle and takes about a minute to wake up.'
-      : state === 'down' ? 'The CrimeRadar API did not answer. Requests will try again.' : 'Connecting to the CrimeRadar API…';
+      : state === 'down' ? 'The CrimeRadar API did not answer. Requests will try again.'
+        : state === 'demo' ? 'Offline demo mode: answers saved from the live API.' : 'Connecting to the CrimeRadar API…';
   return (
     <span className="mode-pill" title={title}>
       <span className={state === 'awake' ? 'live-dot' : 'live-dot is-offline'} aria-hidden="true" />{label}

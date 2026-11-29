@@ -113,3 +113,4 @@
   .server-banner { top: 8px; font-size: 12.5px; }
   .tab { font-size: 12.5px; }
 }
+.server-banner.is-demo { background: #3b2a05; border-color: rgba(251, 191, 36, .45); color: #fef3c7; }

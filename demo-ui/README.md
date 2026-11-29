@@ -78,3 +78,15 @@ so no rewrite rules are needed.
   rather than faked. Saved places, accounts and trip history were dropped too.
 - Map data © OpenStreetMap contributors (ODbL), tiles by OpenFreeMap; crime data from the Seattle Police
   Department's open data. CrimeRadar is a decision aid, **not a replacement for 911 or official alerts**.
+
+## Offline demo mode (saved answers)
+
+For a showcase where the wifi or the free server might let you down, the app carries real answers saved
+from the live API in `public/demo-data/` (about 5 MB): the scripted trip from Pike Place to Capitol Hill,
+parking at Lumen Field, the three lenses, the assistant's route, area and parking questions, safe places,
+the outlook and all six simulator presets.
+
+- Open the page with **`?demo=1`** to use only the saved answers (a yellow banner says so).
+- Without it, the app uses the live API and switches to the saved answers by itself if the API can't be
+  reached after the wake-up wait; it goes back to live data as soon as the server answers.
+- Re-record before a showcase: `python3 demo-ui/scripts/record_demo_data.py` (then rebuild).
