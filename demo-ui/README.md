@@ -1,5 +1,8 @@
 # CrimeRadar demo UI (temporary)
 
+**Live:** https://rajryadav4.github.io/crimeradar-demo/ (GitHub Pages, free) · offline demo mode: add `?demo=1`.
+To update it: `npm run build`, then copy `dist/` into the `rajryadav4/crimeradar-demo` repository and push.
+
 A map-first web app for showcase demos of the CrimeRadar API, while the team app in
 [`frontend/`](../frontend) is being built. It is a **temporary stand-in**: when the team app lands, use
 that instead. It calls the live API directly and has no backend of its own.

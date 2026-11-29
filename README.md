@@ -22,7 +22,7 @@ Everything runs on **free, open data and open-source software**. No paid APIs, n
 **Try the live API:** [crimeradar-0dvf.onrender.com/docs](https://crimeradar-0dvf.onrender.com/docs)
 (interactive docs; data freshness at [/api/data/status](https://crimeradar-0dvf.onrender.com/api/data/status)).
 It runs on a free plan that sleeps when idle, so the first visit after a quiet spell takes about a minute.
-A temporary map-first demo UI for showcase demos lives in [demo-ui/](demo-ui/) until the team app in frontend/ lands.
+**Try the demo app:** [rajryadav4.github.io/crimeradar-demo](https://rajryadav4.github.io/crimeradar-demo/) (add `?demo=1` for offline demo mode). It is a temporary map-first UI from [demo-ui/](demo-ui/), until the team app in frontend/ lands.
 
 | 84% of reports can't happen to someone walking | After 8pm, crimes against walkers cluster |
 |---|---|
