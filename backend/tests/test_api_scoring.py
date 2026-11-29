@@ -199,3 +199,29 @@ def test_a_slightly_safer_route_over_the_limit_is_not_called_the_lowest():
     assert d["recommendedId"] == "R1"
     assert "lowest crime exposure" not in d["explanation"]
     assert "over your limit" in d["explanation"] and "below the 15%" in d["explanation"]
+
+
+def test_timeline_scores_the_same_routes_as_the_route_cards(client):
+    body = {"from": {"lat": A[0], "lng": A[1]}, "to": {"lat": B[0], "lng": B[1]}, "leaveAt": "2026-11-28T21:00",
+            "saferDetour": False, "hours": 2}
+    cards = client.post("/api/routes", json=body).json()["routes"]
+    tl = client.post("/api/routes/timeline", json=body).json()
+    assert [r["id"] for r in tl["routes"]] == [c["id"] for c in cards]
+    assert [r["minutes"] for r in tl["routes"]] == [c["minutes"] for c in cards]
+    assert tl["routes"][0]["points"][0]["exposure"] == cards[0]["exposure"]
+
+
+def test_most_exposed_is_never_a_route_below_the_pick(model):
+    # the pick is the fastest and the others have LESS exposure (but too slow): nobody is "Most exposed"
+    slow_but_calmer = [A, (47.6040, -122.3250), (47.6150, -122.3250), B]
+    router = FakeRouter([straight_route(THROUGH, 5), straight_route(slow_but_calmer, 15)])
+    res = service.plan_trip(router, model, A, B, depart=SAT_9PM, safer_detour=False)
+    assert res["routes"][0]["id"] == res["fastestId"]
+    assert all(r["role"] != "worst" for r in res["routes"])
+
+
+def test_detour_tag_only_when_it_really_has_less_exposure(model):
+    worse_detour = straight_route(THROUGH + [HOT, B], 6, source="valhalla-safer")
+    router = FakeRouter([straight_route(AROUND, 5)], safer=worse_detour)
+    res = service.plan_trip(router, model, A, B, depart=SAT_9PM)
+    assert all("Avoids the riskiest blocks" not in r["tags"] for r in res["routes"])

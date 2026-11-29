@@ -85,14 +85,11 @@ def score_routes(model: RiskModel, routes: list[Route], mode: str, lens: str, de
         return x[2]["exposure"] if x[2]["exposure"] is not None else x[2].get("perKm", 0)
 
     roles = {best_id: "best"}
-    others = [x for x in scored if x[0] != best_id]
-    if len(others) == 1:
-        roles[others[0][0]] = "worst" if risk(others[0]) > risk(next(x for x in scored if x[0] == best_id)) else "mid"
-    elif others:
-        ranked = sorted(others, key=risk, reverse=True)
-        roles[ranked[0][0]] = "worst"
-        for x in ranked[1:]:
-            roles[x[0]] = "mid"
+    best_risk = risk(next(x for x in scored if x[0] == best_id))
+    others = sorted((x for x in scored if x[0] != best_id), key=risk, reverse=True)
+    for i, x in enumerate(others):
+        # "Most exposed" only for the route with the most exposure overall, never one below the pick
+        roles[x[0]] = "worst" if i == 0 and risk(x) > best_risk else "mid"
 
     out = []
     for rid, r, s in scored:
@@ -105,8 +102,10 @@ def score_routes(model: RiskModel, routes: list[Route], mode: str, lens: str, de
                 tags.append("Least crime exposure")
             if not d["withinLimit"]:
                 tags.append("Over your time limit")
-        if r.source == "valhalla-safer":
-            tags.append("Avoids the riskiest blocks")
+        fastest_exp = fastest[2]["exposure"]
+        if r.source == "valhalla-safer" and s["exposure"] is not None and fastest_exp is not None \
+                and s["exposure"] < fastest_exp:
+            tags.append("Avoids the riskiest blocks")   # only when the detour really has less exposure
         out.append({
             "id": rid,
             "role": roles[rid],
@@ -125,6 +124,7 @@ def score_routes(model: RiskModel, routes: list[Route], mode: str, lens: str, de
             "matched": s["matched"],
             "evidence": s.get("evidence"),
             "hotspots": s.get("hotspots", []),
+            "hotspotsTotal": s.get("hotspotsTotal", len(s.get("hotspots", []))),
             "segments": s.get("segments", []),
             "steps": r.steps,
             "geometry": {"type": "LineString", "coordinates": [[round(lng, 6), round(lat, 6)] for lat, lng in r.coords]},

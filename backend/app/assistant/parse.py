@@ -83,7 +83,7 @@ FROM_TO = [
     re.compile(rf"^(?:is it safe to |can i |should i |how do i |what'?s the safest way to )?(?:walk|bike|cycle|get|go|head)\s+(?P<o>.+?)\s+to\s+(?P<d>.+?){_STOP}", re.I),
     re.compile(rf"^(?P<o>[A-Za-z][\w .'&-]+?)\s+(?:to|->|→)\s+(?P<d>[A-Za-z][\w .'&-]+?){_STOP}", re.I),
 ]
-TO_ONLY = re.compile(rf"\b(?:to|towards?|get to|reach|walk to|bike to|going to|go to|head to)\s+(?P<d>.+?){_STOP}", re.I)
+TO_ONLY = re.compile(rf"\b(?:to|towards?|get to|reach|walk to|bike to|going to|go to|head to|(?:leave|head|set off|start out|depart) for)\s+(?P<d>.+?){_STOP}", re.I)
 AREA = re.compile(rf"\b(?:is|how(?:'s| is)?|what about)\s+(?P<p>[A-Z][\w .'&/-]+?)\s+(?:safe|busy|like|at night|tonight|after dark){_STOP}?", re.I)
 PARK = re.compile(rf"\bpark(?:ing)?\s+(?:near|by|at|around|close to)\s+(?P<p>.+?){_STOP}", re.I)
 

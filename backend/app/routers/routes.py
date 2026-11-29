@@ -13,7 +13,7 @@ from pydantic import BaseModel, Field
 
 from ..scoring import clock
 from ..scoring.riskmodel import DAY_TYPES, GRID, DataNotReady, RiskModel, get_model
-from ..scoring.routing import RoutingError, get_router
+from ..scoring.routing import Route, RoutingError, get_router
 from ..scoring.parking import ParkingError, find_parking
 from ..scoring.service import TripError, plan_trip, timeline
 
@@ -75,21 +75,25 @@ def routes(req: TripRequest, response: Response) -> dict:
 
 @router.post("/routes/timeline")
 def routes_timeline(req: TimelineRequest, response: Response) -> dict:
-    """How each route's crime exposure changes if you leave later (for the "leave at" slider)."""
+    """How each route's crime exposure changes if you leave later (for the "leave at" slider).
+    Scores exactly the routes `/routes` returns for the same body, with the same ids (R1-R3) and order."""
     response.headers.update(NO_STORE)
     model = model_or_503()
     depart = departure_or_422(req.leaveAt)
-    start, end = (req.origin.lat, req.origin.lng), (req.destination.lat, req.destination.lng)
     try:
-        found = get_router().routes(start, end, req.mode)
+        plan = plan_trip(get_router(), model, (req.origin.lat, req.origin.lng),
+                         (req.destination.lat, req.destination.lng), req.mode, req.lens, depart,
+                         req.preference, req.saferDetour)
+    except TripError as exc:
+        raise HTTPException(422, str(exc)) from None
     except RoutingError as exc:
         raise HTTPException(502, str(exc)) from None
-    return {
-        "lens": req.lens,
-        "routes": [{"index": i, "minutes": round(r.duration / 60),
-                    "points": timeline(model, r, depart, req.lens, req.mode, req.hours, req.stepMinutes)}
-                   for i, r in enumerate(found)],
-    }
+    out = []
+    for i, r in enumerate(plan["routes"]):
+        route = Route([(lat, lng) for lng, lat in r["geometry"]["coordinates"]], r["durationS"], r["distanceKm"] * 1000)
+        out.append({"id": r["id"], "index": i, "role": r["role"], "minutes": r["minutes"],
+                    "points": timeline(model, route, depart, req.lens, req.mode, req.hours, req.stepMinutes)})
+    return {"lens": req.lens, "recommendedId": plan["recommendedId"], "routes": out}
 
 
 @router.get("/risk/meta")
