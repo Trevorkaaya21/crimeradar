@@ -78,14 +78,18 @@ def parse_time(text: str, now: datetime) -> str | None:
 _STOP = r"(?=\s+(?:at|around|by|tonight|tomorrow|this|on|in|now|right now|after|before|if|when|and|but|walking|biking|cycling|by bike|on foot)\b|[?.!,]|$)"
 FROM_TO = [
     re.compile(rf"\bfrom\s+(?P<o>.+?)\s+to\s+(?P<d>.+?){_STOP}", re.I),
-    re.compile(rf"\bto\s+(?P<d>.+?)\s+from\s+(?P<o>.+?){_STOP}", re.I),
+    re.compile(rf"\b(?:to|for)\s+(?P<d>.+?)\s+from\s+(?P<o>.+?){_STOP}", re.I),
     re.compile(rf"\bbetween\s+(?P<o>.+?)\s+and\s+(?P<d>.+?){_STOP}", re.I),
     re.compile(rf"^(?:is it safe to |can i |should i |how do i |what'?s the safest way to )?(?:walk|bike|cycle|get|go|head)\s+(?P<o>.+?)\s+to\s+(?P<d>.+?){_STOP}", re.I),
     re.compile(rf"^(?P<o>[A-Za-z][\w .'&-]+?)\s+(?:to|->|→)\s+(?P<d>[A-Za-z][\w .'&-]+?){_STOP}", re.I),
 ]
 TO_ONLY = re.compile(rf"\b(?:to|towards?|get to|reach|walk to|bike to|going to|go to|head to|(?:leave|head|set off|start out|depart) for)\s+(?P<d>.+?){_STOP}", re.I)
-AREA = re.compile(rf"\b(?:is|how(?:'s| is)?|what about)\s+(?P<p>[A-Z][\w .'&/-]+?)\s+(?:safe|busy|like|at night|tonight|after dark){_STOP}?", re.I)
-PARK = re.compile(rf"\bpark(?:ing)?\s+(?:near|by|at|around|close to)\s+(?P<p>.+?){_STOP}", re.I)
+AREA = re.compile(r"\b(?:is|how(?:'s| is)?|what about|how about)\s+(?P<p>[A-Za-z][\w .'&/-]+?)"
+                  r"(?=\s+(?:safe|busy|like|at|around|tonight|this|after|in the|on)\b|\s*[?.!]|$)", re.I)
+# "park" as a verb: lower case, or capitalised only at the start ("Park near ..."), so place names like
+# "Green Lake Park at 9pm" are not parking requests; "at" must be followed by a place, not a time.
+PARK = re.compile(rf"(?:^[Pp]|(?<![A-Za-z])p)ark(?:ing)?\s+(?:near|by|around|close to|at)\s+"
+                  rf"(?P<p>(?!\d|tonight|noon|midnight|night\b)[A-Za-z].+?){_STOP}")
 
 
 def _clean_place(text: str | None) -> str | None:
@@ -93,8 +97,10 @@ def _clean_place(text: str | None) -> str | None:
         return None
     text = re.sub(r"^(?:the|my)\s+", "", text.strip(" ,.?!'\""), flags=re.I)
     text = re.sub(r"\s+(?:please|safely|tonight|today)$", "", text, flags=re.I)
-    if text.lower() in {"it", "this", "that", "there", "safe", "ok", "okay"}:
-        return None
+    first = text.lower().split()[0] if text.split() else ""
+    if text.lower() in {"it", "this", "that", "there", "safe", "ok", "okay"} or first in {
+            "walking", "biking", "cycling", "driving", "bike", "foot", "leaving", "later", "earlier", "now"}:
+        return None   # "what about walking instead" is a follow-up, not a place
     return text or None
 
 

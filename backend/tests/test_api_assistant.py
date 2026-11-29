@@ -193,3 +193,20 @@ def test_parking_question(model, router, monkeypatch, geodata_dir):
 def test_when_should_i_leave_for_a_place():
     s = parse_rules("When should I leave for Volunteer Park?", NOW)
     assert s.intent == "best_time" and s.destination == "Volunteer Park"
+
+
+def test_follow_up_about_the_mode_is_not_a_place():
+    s = parse_rules("walk from Pike Place to Capitol Hill at 10pm", NOW)
+    s2 = parse_rules("what about walking instead", NOW, s)
+    assert s2.intent == "route" and s2.destination == "Capitol Hill" and s2.mode == "walk"
+
+
+@pytest.mark.parametrize("text, intent, dest", [
+    ("from Museum of Pop Culture to Green Lake Park at 9pm on foot", "route", "Green Lake Park"),
+    ("What about Volunteer Park at 11 pm?", "area", "Volunteer Park"),
+    ("How is Lumen Field at 10:30 pm?", "area", "Lumen Field"),
+    ("When should I leave for Kerry Park from Pioneer Square?", "best_time", "Kerry Park"),
+])
+def test_place_names_with_park_and_area_questions(text, intent, dest):
+    s = parse_rules(text, NOW)
+    assert s.intent == intent and s.destination == dest
