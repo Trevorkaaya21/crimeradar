@@ -31,3 +31,4 @@ dist/
 
 # Backend (team member B): trained models are rebuilt, never committed
 backend/ml/**/output/*.joblib
+simulator_terrain_*.json
