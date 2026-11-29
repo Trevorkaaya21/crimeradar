@@ -30,7 +30,7 @@ export function useMapBoot(container: RefObject<HTMLDivElement | null>) {
         if (!r.ok) throw new Error(`map style HTTP ${r.status}`);
         return r.json() as Promise<StyleSpecification>;
       });
-      const landmarksReq = fetch('/data/places.json', { signal: abort.signal })
+      const landmarksReq = fetch(`${import.meta.env.BASE_URL}data/places.json`, { signal: abort.signal })
         .then((r) => (r.ok ? r.json() as Promise<{ places?: Landmark[] }> : { places: [] }))
         .then((d) => d.places ?? [])
         .catch(() => [] as Landmark[]);

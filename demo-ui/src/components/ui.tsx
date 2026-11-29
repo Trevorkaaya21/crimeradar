@@ -102,5 +102,5 @@ export function Floating({ children }: { children: ReactNode }) {
 }
 
 export function Logo({ size = 32 }: { size?: number }) {
-  return <img src="/favicon.svg" alt="" width={size} height={size} />;
+  return <img src={`${import.meta.env.BASE_URL}favicon.svg`} alt="" width={size} height={size} />;
 }
