@@ -9,6 +9,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from . import config, privacy
+from .routers import hazard_zones, safe_places
 
 privacy.install()
 
@@ -23,6 +24,8 @@ app.add_middleware(
     allow_methods=["GET", "POST"],
     allow_headers=["*"],
 )
+app.include_router(safe_places.router, prefix="/api")
+app.include_router(hazard_zones.router, prefix="/api")
 
 
 @app.get("/api/health", tags=["meta"])
