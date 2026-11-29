@@ -44,7 +44,7 @@ export default function ParkingView({ park, setPark }: { park: ParkState; setPar
       .then((d) => {
         setSelected(0);
         setPhase({ kind: 'ready', data: d });
-        ctrl.fit([[near.lat, near.lng], ...d.spots.map((s) => [s.lat, s.lng] as [number, number])], 17);
+        ctrl.fit([[near.lat, near.lng], ...d.spots.map((s) => [s.lat, s.lng] as [number, number])], 16.2);
       })
       .catch((e) => { if (!isAbort(e) && !c.signal.aborted) setPhase({ kind: 'error', message: errorMessage(e, 'parking') }); });
     return () => c.abort();

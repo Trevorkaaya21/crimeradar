@@ -13,6 +13,10 @@
 .server-banner.is-down { background: #4a1d1d; border-color: rgba(252, 165, 165, .4); color: #fee2e2; }
 .spinner { width: 16px; height: 16px; flex: none; margin-top: 1px; border-radius: 50%; border: 2.5px solid rgba(224, 231, 255, .3); border-top-color: #a5b4fc; animation: spin .9s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
+@media (min-width: 761px) {
+  /* Centre the banner over the map, beside the panel. */
+  .server-banner { left: calc((100vw + var(--panel-w) + var(--gap)) / 2); width: min(520px, calc(100vw - var(--panel-w) - 4 * var(--gap))); }
+}
 
 /* Explore */
 .hour-slider { display: grid; gap: 6px; margin-top: 10px; font-size: 13px; color: var(--text-2); }

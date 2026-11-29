@@ -122,13 +122,17 @@ export class MapController {
       customAttribution: 'Crime data: <a href="https://data.seattle.gov/d/tazs-3rd5" target="_blank" rel="noopener">Seattle Police</a> · Places &amp; parking &copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>',
     }), 'bottom-right');
     this.map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'bottom-right');
+    // On phones the attribution starts folded (the panel footer repeats it); the (i) button opens it.
+    const foldAttribution = () => {
+      if (!isPhone()) return;
+      const attrib = this.map.getContainer().querySelector('.maplibregl-ctrl-attrib');
+      attrib?.classList.remove('maplibregl-compact-show');
+      attrib?.removeAttribute('open');
+    };
+    this.map.once('idle', foldAttribution);
     this.map.on('load', () => {
       this.loaded = true;
-      if (isPhone()) {
-        const attrib = this.map.getContainer().querySelector('.maplibregl-ctrl-attrib');
-        attrib?.classList.remove('maplibregl-compact-show');
-        attrib?.removeAttribute('open');
-      }
+      foldAttribution();
       const q = this.queue;
       this.queue = [];
       for (const fn of q) fn();

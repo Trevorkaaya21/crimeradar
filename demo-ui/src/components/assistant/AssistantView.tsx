@@ -18,7 +18,7 @@ const EXAMPLES = [
   'Is it safe to walk from Pike Place to Capitol Hill at 10pm?',
   'What if I leave at 11?',
   'By bike?',
-  'When should I leave for Volunteer Park from Westlake?',
+  'Best time to walk from Westlake to Volunteer Park?',
   'How is Pioneer Square at night?',
   'Where should I park near Lumen Field?',
 ];
