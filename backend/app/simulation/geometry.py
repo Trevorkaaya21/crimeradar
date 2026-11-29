@@ -11,7 +11,7 @@ import math
 
 import numpy as np
 import shapely
-from shapely.geometry import LineString, Point, Polygon, mapping
+from shapely.geometry import Point, Polygon, mapping
 
 from ..geo import SEATTLE_XY, bearing as _bearing, haversine
 
@@ -163,10 +163,6 @@ def geojson(geom, precision: int = 6) -> dict | None:
 
 def contains(geom, lat: float, lng: float) -> bool:
     return geom is not None and bool(shapely.intersects(geom, Point(lng, lat)))
-
-
-def line(coords_lnglat: list[list[float]]) -> LineString:
-    return LineString(coords_lnglat)
 
 
 def length_inside(line_lonlat, zone) -> tuple[float, int]:
