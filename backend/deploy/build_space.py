@@ -28,9 +28,12 @@ SKIP_PARTS = {"__pycache__", ".pytest_cache", "tests", "eval", "routing", "outpu
 
 
 def tracked_backend_files() -> list[Path]:
-    out = subprocess.run(["git", "ls-files", "backend"], cwd=REPO, capture_output=True, text=True, check=True)
+    """The backend, plus the data team's pipeline so the Space can refresh the crime data daily."""
+    out = subprocess.run(["git", "ls-files", "backend", "pipeline", "transform", "requirements.txt"], cwd=REPO,
+                         capture_output=True, text=True, check=True)
     files = [REPO / f for f in out.stdout.split()]
-    return [f for f in files if f.exists() and not (SKIP_PARTS & set(f.relative_to(REPO).parts))]
+    return [f for f in files if f.exists() and not (SKIP_PARTS & set(f.relative_to(REPO).parts))
+            or f.relative_to(REPO).parts[0] == "transform"]
 
 
 def build() -> Path:

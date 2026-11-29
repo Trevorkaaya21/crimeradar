@@ -2,8 +2,8 @@
 
 How a block's risk is computed (one lens at a time: walk, park or home):
 
-1. **Where:** located incidents per year in each ~220 m x 225 m grid cell over the last two full years
-   (the analysis window end minus `HISTORY_YEARS`), lightly blurred with the 8 neighbouring cells
+1. **Where:** located incidents per year in each ~220 m x 225 m grid cell over the two years ending
+   `REPORTING_LAG_DAYS` before the data was published (so it follows the daily refresh), lightly blurred with the 8 neighbouring cells
    because the city snaps locations to the block.
 2. **When:** the city-wide share of that lens's incidents in each (weekday/weekend, hour) slot, from
    reports with a known time. A cell with enough reports of its own gets its own hourly pattern, pulled
@@ -25,7 +25,6 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from functools import lru_cache
 from pathlib import Path
 from threading import Lock
 
@@ -40,6 +39,7 @@ LENS_LABELS = {"walk": "Crimes against people on foot", "park": "Crimes against 
                "home": "Burglary"}
 DAY_TYPES = ("weekday", "weekend")
 HISTORY_YEARS = 2
+REPORTING_LAG_DAYS = 14       # the newest days are still filling in: leave them out of the live model
 PROFILE_PRIOR = 30.0          # pseudo-reports pulling a cell's hourly pattern toward the city's
 BLUR_SELF = 0.6               # share of a cell's own count after blurring with its 8 neighbours
 EVIDENCE_RADIUS_M = 60        # an incident this close to the route counts as "along the route"
@@ -122,12 +122,16 @@ class RiskModel:
         if history_end is not None:
             end = as_of = history_end
             start = end - timedelta(days=365)
-        elif window.exists():
-            start, end, as_of = con.execute(
-                f"select window_start, window_end, data_as_of from read_parquet('{window}')").fetchone()
         else:
-            end = con.execute(f"select date_trunc('month', max(offense_at)) from read_parquet('{path}')").fetchone()[0]
-            start, as_of = end - timedelta(days=365), end
+            # Live model: everything up to REPORTING_LAG_DAYS before the data was published. Newer days
+            # are still filling in (only 91% of reports arrive within 14 days), so they are left out.
+            as_of = None
+            if window.exists():
+                as_of = con.execute(f"select data_as_of from read_parquet('{window}')").fetchone()[0]
+            if as_of is None:
+                as_of = con.execute(f"select max(offense_at) from read_parquet('{path}')").fetchone()[0]
+            end = (as_of - timedelta(days=REPORTING_LAG_DAYS)).replace(hour=0, minute=0, second=0, microsecond=0)
+            start = end - timedelta(days=365)
         self.window_start, self.window_end, self.data_as_of = start, end, as_of
         self.history_start = end.replace(year=end.year - HISTORY_YEARS)
         if history_end is not None:
@@ -354,7 +358,7 @@ class RiskModel:
     def data_notes(self, lens: str) -> list[str]:
         m = self.lens(lens)
         notes = [
-            f"Based on located {lens}-lens reports from {self.history_start:%b %Y} to {self.window_end:%b %Y}.",
+            f"Based on located {lens}-lens reports from {self.history_start:%b %-d, %Y} to {self.window_end:%b %-d, %Y}.",
             "Reports from the last 14 days are still coming in, so they are not used.",
         ]
         if m.redacted_share >= 0.05:
@@ -394,17 +398,32 @@ def _segments(levels: list[tuple[Pt, str, int]]) -> list[dict]:
 
 
 _lock = Lock()
+_current: tuple[tuple, RiskModel] | None = None
 
 
-@lru_cache(maxsize=1)
-def _cached(path: str) -> RiskModel:
-    return RiskModel(Path(path))
+def _signature(exports: Path) -> tuple:
+    out = [str(exports)]
+    for name in ("incidents.parquet", "analysis_window.parquet"):
+        try:
+            st = (exports / name).stat()
+            out.append((st.st_mtime_ns, st.st_size))
+        except FileNotFoundError:
+            out.append(None)
+    return tuple(out)
 
 
 def get_model() -> RiskModel:
+    """The live model, rebuilt automatically when the pipeline writes new data files (daily refresh)."""
+    global _current
+    exports = config.app_exports()
+    sig = _signature(exports)
     with _lock:
-        return _cached(str(config.app_exports()))
+        if _current is None or _current[0] != sig:
+            _current = (sig, RiskModel(exports))
+        return _current[1]
 
 
 def reset() -> None:
-    _cached.cache_clear()
+    global _current
+    with _lock:
+        _current = None

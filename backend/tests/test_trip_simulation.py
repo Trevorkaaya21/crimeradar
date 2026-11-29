@@ -40,7 +40,8 @@ def test_risk_model_history_end_uses_only_earlier_incidents(exports_dir):
     assert past.window_start == datetime(2024, 11, 1)
     assert sum(len(v) for v in past.lens("walk").recent.values()) > 0
     live = riskmodel.RiskModel(exports_dir)
-    assert live.window_end == WINDOW_END and live.meta()["history"]["years"] == 2.0
+    # the live model runs up to 14 days before the data was published (2026-11-27 in the fixture)
+    assert live.window_end == datetime(2026, 11, 13) and live.meta()["history"]["years"] == 2.0
 
 
 # ---- sampling

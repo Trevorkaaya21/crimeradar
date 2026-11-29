@@ -172,3 +172,20 @@ def test_parking_falls_back_to_street_blocks(model, empty_data_dir):
     from app.scoring.parking import find_parking
     res = find_parking(model, HOT, datetime(2026, 11, 28, 18, 30), 60)
     assert res["source"] == "street-blocks" and res["spots"][0]["type"] == "street"
+
+
+def test_live_model_follows_the_newest_complete_data_and_reloads(exports_dir, tmp_path, monkeypatch):
+    import shutil
+    import pandas as pd
+    folder = tmp_path / "exports"
+    shutil.copytree(exports_dir, folder)
+    monkeypatch.setenv("CRIMERADAR_APP_EXPORTS", str(folder))
+    riskmodel.reset()
+    first = riskmodel.get_model()
+    assert first.window_end == datetime(2026, 11, 13)          # published Nov 27, minus 14 days
+    assert riskmodel.get_model() is first                        # cached while the files don't change
+    pd.DataFrame([{"window_start": datetime(2025, 12, 1), "window_end": datetime(2026, 12, 1),
+                   "data_as_of": datetime(2026, 12, 20, 23, 0)}]).to_parquet(folder / "analysis_window.parquet")
+    second = riskmodel.get_model()                               # the daily refresh wrote new files
+    assert second is not first and second.window_end == datetime(2026, 12, 6)
+    riskmodel.reset()
