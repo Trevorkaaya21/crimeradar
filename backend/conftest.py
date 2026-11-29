@@ -12,12 +12,20 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 
-def pytest_ignore_collect(collection_path, config):
+def _backend_deps_installed() -> bool:
     try:
         import fastapi  # noqa: F401
+        import shapely  # noqa: F401
     except ImportError:
-        return "backend" in collection_path.parts and collection_path.name.startswith("test_")
-    return None
+        return False
+    return True
+
+
+def pytest_ignore_collect(collection_path, config):
+    """Skip everything under backend/ (including backend/tests/conftest.py) without the backend packages."""
+    if _backend_deps_installed():
+        return None
+    return collection_path != Path(__file__) and Path(__file__).parent in collection_path.parents or None
 
 
 @pytest.fixture(autouse=True)
