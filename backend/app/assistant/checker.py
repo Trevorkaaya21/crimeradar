@@ -24,7 +24,8 @@ UNIT_KIND = [
     (r"min(?:ute)?s?\b", "minutes"),
     (r"km\b|kilomet(?:er|re)s?", "km"),
     (r"m\b|met(?:er|re)s?\b", "meters"),
-    (r"(?:reports?|incidents?|crimes?|robber(?:y|ies)|assaults?|thefts?)\b", "count"),
+    (r"(?:reports?|incidents?|crimes?|robber(?:y|ies)|assaults?|thefts?|spots?|lots?|routes?|places?|blocks?)\b",
+     "count"),
     (r"(?:/|out of )\s?100\b|points?\b", "score"),
 ]
 SMALL_WORDS = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8,

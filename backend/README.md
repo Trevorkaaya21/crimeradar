@@ -359,3 +359,19 @@ warning; the app must say so (every response has `disclaimer`) and point to offi
   date and the next run.
 - It is off unless `CRIMERADAR_AUTO_REFRESH=1` (the full image in `backend/deploy/Dockerfile` sets it; the Render service gets its data from GitHub Actions instead). Run it once by hand with
   `PYTHONPATH=backend .venv/bin/python -m app.data_refresh`.
+
+## Trip assistant evaluation
+
+`backend/eval/assistant_eval.py` generates 100 questions with known answers, answers them on the real data
+and corrupts each answer four ways (a changed number, an invented percentage, a wrong time, stigmatizing or
+overclaiming wording). Latest results ([ASSISTANT_EVAL.md](eval/output/ASSISTANT_EVAL.md)): questions
+understood 100%, follow-ups 100%, false alarms on correct answers 0%, wrong answers caught 99.5% (398 of
+400); with the local model, 99 of 100 drafts passed and 1 fell back to the fact template.
+
+## Demo kit and frontend hand-off
+
+- `backend/deploy/warmup.sh`: wakes the free servers and checks every demo feature (run 5 minutes before).
+- [`API_GUIDE.md`](API_GUIDE.md): every endpoint the app needs, what to show from each response.
+- `backend/deploy/examples/`: real responses to build screens against without the server.
+- `backend/deploy/crimeradar.postman_collection.json`: every endpoint with a working example
+  (regenerate with `backend/deploy/make_postman.py`).
