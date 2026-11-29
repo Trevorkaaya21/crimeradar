@@ -3,8 +3,9 @@
 A language model can write a friendly answer, but it can also invent "12 minutes" or "40% safer".
 Before an answer is shown, `check()` pulls out every number, percent, distance and clock time and looks
 for it among the facts the scoring API produced for this question. It also blocks wording that
-stigmatizes places ("dangerous neighborhood", "bad area"): the app talks about reports along a route
-at a time, not about the people who live somewhere.
+stigmatizes places ("dangerous neighborhood", "bad area") or overclaims ("40% safer", "completely
+safe"): the app talks about reports along a route at a time, not about safety guarantees or the people
+who live somewhere.
 
 If anything fails, the assistant asks the model to rewrite once with the problems listed, and if it
 still fails, it shows the template answer (built only from facts) instead.
@@ -32,8 +33,14 @@ STIGMA = re.compile(
     r"\b(dangerous|bad|sketchy|shady|rough|unsafe|scary|ghetto|seedy|crime[- ]ridden|no[- ]go)\s+"
     r"(neighbou?rhoods?|areas?|parts? of town|places?|streets?|blocks?|people|residents?|community)\b"
     r"|\b(avoid|stay away from)\s+(that|this|the)\s+(neighbou?rhood|area|part of town)\b", re.I)
+# Claims the data can't support: crime reports measure exposure, not safety.
+OVERCLAIM = re.compile(
+    r"\b\d+\s?%\s+(safer|less dangerous|more dangerous|riskier)\b"
+    r"|\b(completely|totally|perfectly|100%|guaranteed|definitely)\s+safe\b|\bno risk\b|\bguarantee[sd]?\b", re.I)
 TIME_RE = re.compile(r"\b(\d{1,2})(?::(\d{2}))?\s*(am|pm|a\.m\.|p\.m\.)", re.I)
-NUM_RE = re.compile(r"(?<![\w.])(\d+(?:[.,]\d+)?)(?![\w.]*\d)\s*(" + "|".join(p for p, _ in UNIT_KIND) + r")?", re.I)
+# "16 fewer reports" is a count too: allow a comparison word between the number and its unit.
+NUM_RE = re.compile(r"(?<![\w.])(\d+(?:[.,]\d+)?)(?![\w.]*\d)\s*(?:(?:more|fewer|less|extra|additional|longer|"
+                    r"shorter|lower|higher)\s+)?(" + "|".join(p for p, _ in UNIT_KIND) + r")?", re.I)
 ROUTE_ID = re.compile(r"\bR(\d)\b")
 
 
@@ -85,7 +92,8 @@ class CheckResult:
         if self.unsupported:
             parts.append("These numbers are not in FACTS: " + ", ".join(self.unsupported))
         if self.stigma:
-            parts.append("Do not describe places this way: " + ", ".join(self.stigma))
+            parts.append("Do not use these words (say 'lower crime exposure' or 'fewer reports' instead, and never "
+                         "describe places or people as dangerous): " + ", ".join(self.stigma))
         return ". ".join(parts)
 
 
@@ -135,5 +143,5 @@ def check(answer: str, facts: Facts, question: str = "") -> CheckResult:
             checked += 1
             if not facts.allows(_kind(m.group(1)), value):
                 unsupported.append(m.group(0))
-    stigma = [m.group(0) for m in STIGMA.finditer(answer)]
+    stigma = [m.group(0) for m in STIGMA.finditer(answer)] + [m.group(0) for m in OVERCLAIM.finditer(answer)]
     return CheckResult(not unsupported and not stigma, checked, unsupported, stigma)

@@ -44,11 +44,14 @@ def available() -> bool:
     return ok
 
 
-def chat(messages: list[dict], schema: dict | None = None, temperature: float = 0.2, timeout: float = 60.0) -> str:
+def chat(messages: list[dict], schema: dict | None = None, temperature: float = 0.2, timeout: float = 60.0,
+         max_tokens: int = 400) -> str:
+    """One chat turn. Pass a JSON schema whenever possible: constrained output also stops "thinking"
+    models (like qwen3) from writing long reasoning first, which makes answers ~100x faster."""
     if not available():
         raise LLMUnavailable("the local model is not available")
     body = {"model": OLLAMA_MODEL, "messages": messages, "stream": False, "think": False,
-            "options": {"temperature": temperature, "num_ctx": 4096}}
+            "options": {"temperature": temperature, "num_ctx": 4096, "num_predict": max_tokens}}
     if schema:
         body["format"] = schema
     try:

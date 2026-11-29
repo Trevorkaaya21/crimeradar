@@ -81,9 +81,13 @@ def recommend(routes: list[RouteInput], mode: str = "walk", preference: str = "b
         explanation = "Recommended the fastest route because its crime exposure could not be evaluated."
     elif meaningful(lowest):
         recommended = lowest
-        explanation = (f"This {label} route adds {minutes(lowest.duration - fastest.duration)} to the fastest option "
-                       f"({minutes(lowest.duration)} instead of {minutes(fastest.duration)}) and has "
-                       f"{pct(improvement(lowest))}% lower crime exposure.")
+        if math.floor((lowest.duration - fastest.duration) / 60 + 0.5) < 1:
+            explanation = (f"This {label} route takes about the same time as the fastest option "
+                           f"({minutes(lowest.duration)}) and has {pct(improvement(lowest))}% lower crime exposure.")
+        else:
+            explanation = (f"This {label} route adds {minutes(lowest.duration - fastest.duration)} to the fastest "
+                           f"option ({minutes(lowest.duration)} instead of {minutes(fastest.duration)}) and has "
+                           f"{pct(improvement(lowest))}% lower crime exposure.")
     elif len(valid) == 1:
         explanation = f"Only one {label} route was found for this trip, so it is recommended."
     elif all(r.exposure == 0 for r in valid):

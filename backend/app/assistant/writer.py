@@ -8,6 +8,7 @@ import json
 from . import llm
 
 MODE_WORD = {"walk": "walking", "bike": "biking"}
+ANSWER_SCHEMA = {"type": "object", "properties": {"answer": {"type": "string"}}, "required": ["answer"]}
 
 SYSTEM = (
     "You are CrimeRadar's trip assistant for Seattle. Answer in 2 to 4 short, plain sentences.\n"
@@ -17,8 +18,10 @@ SYSTEM = (
     "2. Lead with the recommendation and the main trade-off (minutes vs. fewer reports).\n"
     "3. Talk about police reports along the route at that time, never about a neighborhood or its people being "
     "dangerous, bad or unsafe.\n"
-    "4. Mention one data limit from dataLimits in a few words.\n"
-    "5. No lists, no markdown, no greetings."
+    "4. Say 'lower crime exposure' or 'fewer reports', never 'X% safer', 'safe' or 'dangerous'.\n"
+    "5. If FACTS has bestTimeToLeave, answer that first.\n"
+    "6. Mention one data limit from dataLimits in a few words.\n"
+    "7. No lists, no markdown, no greetings."
 )
 
 
@@ -33,7 +36,9 @@ def template_route(facts: dict) -> str:
         what = facts["reportTypeCounted"]
         common = best.get("commonReports") or []
         tail = f", mostly {common[0].lower()}" if common and n > 0 else ""
-        parts.append(f"In the last 12 months, {n} reports of {what} were made along it at this kind of time{tail}.")
+        reports = "report" if n == 1 else "reports"
+        verb = "was" if n == 1 else "were"
+        parts.append(f"In the last 12 months, {n} {reports} of {what} {verb} made along it at this kind of time{tail}.")
     later = facts.get("leaveLaterOption")
     if later:
         parts.append(f"Leaving at {later['leaveAt']} would cut exposure on this route by {later['exposureDropPercent']}%.")
@@ -48,15 +53,24 @@ def template_area(facts: dict) -> str:
     tail = f", mostly {common[0].lower()}" if common and facts["reportsNearby"] else ""
     return (f"Around {facts['place']} at {facts['time']} on a {facts['dayType']}, reports of {facts['reportTypeCounted']} "
             f"are {level[facts['level']]} (score {facts['score']} out of 100). "
-            f"{facts['reportsNearby']} were made within {facts['radiusM']} m in the last 12 months at this kind of time{tail}. "
+            f"{facts['reportsNearby']} {'was' if facts['reportsNearby'] == 1 else 'were'} made within {facts['radiusM']} m in the last 12 months at this kind of time{tail}. "
             f"The busiest hour there is {facts['busiestHour']} and the quietest is {facts['quietestHour']}. "
             f"{facts['dataLimits'][-1]}")
 
 
+AREA_RULE = ("\nThis is a question about one place, not a trip: describe how busy it is for reports at that time, "
+             "using level, reportsNearby, busiestHour and quietestHour. Give no departure advice.")
+
+
 def write_llm(question: str, facts: dict, feedback: str | None = None, previous: str | None = None) -> str:
-    messages = [{"role": "system", "content": SYSTEM},
+    system = SYSTEM + (AREA_RULE if "place" in facts and "routes" not in facts else "")
+    messages = [{"role": "system", "content": system},
                 {"role": "user", "content": f"QUESTION: {question}\nFACTS: {json.dumps(facts, ensure_ascii=False)}"}]
     if feedback and previous:
         messages += [{"role": "assistant", "content": previous},
                      {"role": "user", "content": f"Rewrite it. {feedback}. Use only FACTS."}]
-    return llm.chat(messages, temperature=0.3, timeout=60)
+    out = llm.chat_json(messages, ANSWER_SCHEMA, temperature=0.3, timeout=45, max_tokens=300)
+    text = str(out.get("answer", "")).strip()
+    if not text:
+        raise llm.LLMUnavailable("the model returned an empty answer")
+    return text

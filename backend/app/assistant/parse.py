@@ -135,8 +135,9 @@ def parse_rules(message: str, now: datetime, previous: Slots | None = None) -> S
             s.destination = _clean_place(m.group("d")); changed.append("destination")
             if s.intent == "help":
                 s.intent = "route"
-        elif s.intent == "route" and (m := AREA.search(t)) and not s.destination:
-            s.destination, s.intent = _clean_place(m.group("p")), "area"; changed.append("destination")
+        elif s.intent in ("route", "area") and (m := AREA.search(t)) and _clean_place(m.group("p")):
+            s.destination, s.intent, s.origin = _clean_place(m.group("p")), "area", None
+            changed.append("destination")
 
     when = parse_time(t, now)
     if when:
@@ -170,7 +171,7 @@ def parse_llm(message: str, now: datetime, previous: Slots | None) -> Slots:
     )
     user = f"Previous: {prev or 'none'}\nMessage: {message}"
     out = llm.chat_json([{"role": "system", "content": system}, {"role": "user", "content": user}], SCHEMA,
-                        temperature=0.0, timeout=45)
+                        temperature=0.0, timeout=30, max_tokens=150)
     s = Slots(**{k: v for k, v in prev.items() if k not in ("changed", "parsed_by")}) if prev else Slots()
     changed = [k for k in SCHEMA["required"] if out.get(k) != prev.get(k)]
     for k in SCHEMA["required"]:

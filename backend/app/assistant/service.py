@@ -121,6 +121,12 @@ def answer(message: str, model: RiskModel, router: Router, context: dict | None 
             plan["timeline"] = points
 
     compact, facts = route_facts(plan, origin.name, dest.name)
+    if slots.intent == "best_time":
+        better = plan.get("betterTime")
+        compact["bestTimeToLeave"] = (
+            {"leaveAt": better["label"], "exposureDropPercent": better["exposureDropPercent"]} if better
+            else {"leaveAt": plan["departure"]["label"], "note": "already the quietest time in the next 6 hours"})
+        facts.add("number", 6)
     template = template_route(compact)
     if slots.intent == "best_time" and not plan.get("betterTime"):
         template = (f"Leaving at {plan['departure']['label']} is already the quietest time in the next 6 hours for this "

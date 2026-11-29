@@ -101,7 +101,7 @@ def test_checker_rejects_invented_numbers(bad, flagged):
 def test_checker_blocks_stigmatizing_wording():
     r = check("Avoid that neighborhood, it is a dangerous area.", _facts())
     assert not r.passed and len(r.stigma) == 2
-    assert "Do not describe places" in r.feedback()
+    assert "Do not use these words" in r.feedback()
 
 
 def test_checker_allows_numbers_the_person_typed():
@@ -163,3 +163,20 @@ def test_assistant_endpoint(model, router, monkeypatch):
     assert r.status_code == 200 and r.json()["intent"] == "help" and r.headers["cache-control"] == "no-store"
     assert client.post("/api/assistant", json={"message": ""}).status_code == 422
     assert client.get("/api/assistant/status").json()["llmAvailable"] is False  # offline in tests
+
+
+@pytest.mark.parametrize("text", ["R2 is 17% safer.", "This route is completely safe.", "There is no risk."])
+def test_checker_blocks_overclaims(text):
+    r = check(text, _facts())
+    assert not r.passed and r.stigma
+
+
+def test_area_question_after_a_route_question():
+    s = parse_rules("walk from Pike Place to Capitol Hill at 10pm", NOW)
+    s2 = parse_rules("How is Pioneer Square at night?", NOW, s)
+    assert s2.intent == "area" and s2.destination == "Pioneer Square" and s2.origin is None
+
+
+def test_checker_binds_comparisons_to_their_unit():
+    r = check("R2 has 16 fewer reports and is 7 min longer.", _facts())
+    assert r.unsupported == ["16 fewer reports"]
