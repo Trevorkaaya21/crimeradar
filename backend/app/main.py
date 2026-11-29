@@ -10,8 +10,8 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from . import alerts_store, config, outlook_store, privacy
-from .routers import alerts, assistant, hazard, hazard_zones, outlook, routes, safe_places, simulate
+from . import alerts_store, config, data_refresh, outlook_store, privacy
+from .routers import alerts, assistant, data, hazard, hazard_zones, outlook, routes, safe_places, simulate
 
 privacy.install()
 
@@ -19,11 +19,14 @@ privacy.install()
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     # Load the alerts and outlook snapshots; start their refreshers unless CRIMERADAR_OFFLINE is set.
+    # The daily crime-data refresh runs only when CRIMERADAR_AUTO_REFRESH=1 (the hosted image).
     refresher = alerts_store.start()
     outlook_refresher = outlook_store.start()
+    data_refresher = data_refresh.start()
     try:
         yield
     finally:
+        await data_refresh.stop(data_refresher)
         await outlook_store.stop(outlook_refresher)
         await alerts_store.stop(refresher)
 
@@ -60,3 +63,4 @@ def health() -> dict:
 app.include_router(alerts.router, prefix="/api")
 app.include_router(hazard.router, prefix="/api")
 app.include_router(outlook.router, prefix="/api")
+app.include_router(data.router, prefix="/api")
