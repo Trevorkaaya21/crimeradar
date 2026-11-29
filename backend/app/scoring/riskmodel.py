@@ -295,6 +295,34 @@ class RiskModel:
             "topOffenses": [{"offense": m.offenses[i], "count": n} for i, n in top],
         }
 
+    def area_report(self, lat: float, lng: float, when: datetime, lens: str = "walk", radius_m: int = 150) -> dict:
+        """How busy one spot is for a lens at a time, with the evidence behind it."""
+        m = self.lens(lens)
+        cell = GRID.cell(lat, lng)
+        if cell < 0:
+            return {"known": False}
+        dtype = day_type(when)
+        v = float(m.intensity[cell, dtype, when.hour])
+        daily = [float(m.intensity[cell, dtype, h]) for h in range(24)]
+        quiet = min(range(24), key=lambda h: (daily[h], abs(h - when.hour)))
+        busy = max(range(24), key=lambda h: daily[h])
+        n, offenses = 0, {}
+        for dr in (-1, 0, 1):
+            for dc in (-1, 0, 1):
+                for la, lo, d, h, o in m.recent.get(cell + dr * 100 + dc, ()):
+                    if int(d) == dtype and min((int(h) - when.hour) % 24, (when.hour - int(h)) % 24) <= 1 \
+                            and haversine((la, lo), (lat, lng)) <= radius_m:
+                        n += 1
+                        offenses[int(o)] = offenses.get(int(o), 0) + 1
+        top = sorted(offenses.items(), key=lambda kv: -kv[1])[:3]
+        return {
+            "known": True, "lens": lens, "level": self.level(lens, v), "score": self.score(lens, v),
+            "dayType": DAY_TYPES[dtype], "hour": when.hour, "busiestHour": busy, "quietestHour": quiet,
+            "evidence": {"incidents": n, "radiusM": radius_m,
+                         "window": "last 12 full months, same kind of day, within an hour",
+                         "topOffenses": [{"offense": m.offenses[i], "count": c} for i, c in top]},
+        }
+
     # ---- meta ----
     def data_notes(self, lens: str) -> list[str]:
         m = self.lens(lens)
