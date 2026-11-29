@@ -11,7 +11,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from . import alerts_store, config, privacy
-from .routers import alerts, assistant, hazard, hazard_zones, routes, safe_places
+from .routers import alerts, assistant, hazard, hazard_zones, routes, safe_places, simulate
 
 privacy.install()
 
@@ -29,7 +29,7 @@ async def lifespan(_app: FastAPI):
 app = FastAPI(
     title="CrimeRadar API",
     version="0.1.0",
-    description="Route scoring, parking search, the trip assistant, alerts and survival guidance for Seattle.",
+    description="Route scoring, parking search, the trip assistant, alerts, survival guidance and a disaster simulator for Seattle.",
     lifespan=lifespan,
 )
 app.add_middleware(
@@ -42,6 +42,7 @@ app.include_router(routes.router, prefix="/api")
 app.include_router(assistant.router, prefix="/api")
 app.include_router(safe_places.router, prefix="/api")
 app.include_router(hazard_zones.router, prefix="/api")
+app.include_router(simulate.router, prefix="/api")
 
 
 @app.get("/api/health", tags=["meta"])
