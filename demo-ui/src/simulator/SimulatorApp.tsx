@@ -210,7 +210,7 @@ export default function SimulatorApp() {
           <span className="dot" aria-hidden="true" />SIMULATION <span className="sim-badge-sub">not a real alert</span>
         </div>
         <nav className="sim-actions" aria-label="Simulator">
-          {!presenter && <a className="sim-btn ghost" href="/">&larr; <span className="hide-sm">Back to </span>CrimeRadar</a>}
+          {!presenter && <a className="sim-btn ghost" href={import.meta.env.BASE_URL}>&larr; <span className="hide-sm">Back to </span>CrimeRadar</a>}
           {!presenter && <button type="button" className="sim-btn ghost" onClick={() => void share()} disabled={!ready}>Share<span className="hide-sm"> scenario</span></button>}
           <button type="button" className="sim-btn ghost" onClick={togglePresenter} aria-pressed={presenter}>
             {presenter ? 'Exit presenter' : <>Presenter<span className="hide-sm"> mode</span></>}

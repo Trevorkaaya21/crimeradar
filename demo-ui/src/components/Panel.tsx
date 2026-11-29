@@ -66,7 +66,7 @@ export default function Panel({ view, onView, alerts, children }: Props) {
           CrimeRadar filters crime reports for what you are doing and when.
         </p>
       )}
-      <a className="test-cta" href="/simulator.html">
+      <a className="test-cta" href={`${import.meta.env.BASE_URL}simulator.html`}>
         <span className="test-ico" aria-hidden="true"><Icon name="test" className="icon-sm" /></span>
         <span><b>Test it: simulator</b> drop a simulated calamity on Seattle</span>
         <Icon name="chevron" className="icon-sm chev" />
