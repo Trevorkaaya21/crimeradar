@@ -477,3 +477,17 @@ def test_api_simulate_terrain_failure_is_remembered(monkeypatch, tmp_path):
     monkeypatch.setattr(terrain, "fetch_tile", broken)
     assert terrain.terrain() is None and terrain.terrain() is None
     assert len(calls) == 1  # retried only after RETRY_AFTER_S
+
+
+def test_terrain_uses_the_built_outlook_grid_before_downloading(monkeypatch, tmp_path):
+    from app import grid_terrain
+    from app.simulation import terrain
+    monkeypatch.setenv("CRIMERADAR_BACKEND_DATA", str(tmp_path))
+    monkeypatch.setattr(grid_terrain, "elevations", lambda: {6040: 12.5, 6041: 3.0})
+    monkeypatch.setattr(grid_terrain, "water_cells", lambda min_share=0.5: {6042})
+    monkeypatch.setattr(terrain, "fetch_terrain", lambda: (_ for _ in ()).throw(AssertionError("no download")))
+    terrain.reset()
+    try:
+        assert terrain.terrain() == ({6040: 12.5, 6041: 3.0}, {6042})
+    finally:
+        terrain.reset()

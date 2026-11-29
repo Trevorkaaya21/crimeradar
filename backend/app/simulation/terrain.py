@@ -204,13 +204,25 @@ def _save_cache(elevations: dict[int, float], water: set[int]) -> None:
         log.info("could not write the terrain cache")
 
 
+def _from_grid_build() -> tuple[dict[int, float], set[int]] | None:
+    """Per-cell terrain from scripts/build_outlook_grid.py (cell_terrain.parquet), when it was built:
+    the same grid, so no tile download at request time (this is what a fresh server uses)."""
+    from .. import grid_terrain
+    try:
+        elevations = grid_terrain.elevations()
+    except Exception:  # noqa: BLE001 - a broken file must not break the simulator
+        log.info("could not read the built terrain grid")
+        return None
+    return (elevations, grid_terrain.water_cells()) if elevations else None
+
+
 def terrain(fetch: bool = True) -> tuple[dict[int, float], set[int]] | None:
     """(elevation in m above sea level per cell id, open-water cells), or None when unavailable."""
     global _terrain, _failed_at
     with _lock:
         if _terrain is not None:
             return _terrain
-        cached = _load_cache()
+        cached = _load_cache() or _from_grid_build()
         if cached:
             _terrain = cached
             return _terrain
