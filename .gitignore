@@ -9,6 +9,8 @@ __pycache__/
 
 # Data is rebuilt by `make refresh`, never committed
 data/
+# ...except the demo UI's small landmark list, which the app loads at start
+!demo-ui/public/data/
 *.duckdb
 *.duckdb.wal
 *.parquet

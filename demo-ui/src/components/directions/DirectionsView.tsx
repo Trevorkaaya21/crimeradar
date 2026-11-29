@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from 'react';
 import { api, errorMessage, type Mode, type Preference, type TripPlan } from '../../api';
 import { useApp } from '../../context';
 import { isDarkHour, leaveAtIso, nextQuarter, timeOfIso } from '../../lib/clock';
-import { isAbort } from '../../lib/format';
+import { isAbort, isPhone } from '../../lib/format';
 import { distM, inSeattle, type LatLng } from '../../lib/geo';
 import { ROLE_COLOR, SEGMENT_COLOR } from '../../lib/map/style';
 import type { Place } from '../../lib/places';
@@ -64,6 +64,7 @@ export default function DirectionsView({ dir, setDir, focusTo }: Props) {
   const [fromPending, setFromPending] = useState<string | undefined>();
   const [retry, setRetry] = useState(0);
   const toInput = useRef<HTMLInputElement>(null);
+  const resultsRef = useRef<HTMLSpanElement>(null);
   const triedGps = useRef(false);
   const suggestions = useSuggestions();
   const set = (patch: Partial<DirState>) => setDir((d) => ({ ...d, ...patch }));
@@ -91,6 +92,8 @@ export default function DirectionsView({ dir, setDir, focusTo }: Props) {
       .then((p) => {
         setSelected(0);
         setPhase({ kind: 'ready', plan: p });
+        // On phones, bring the route cards into view (the map above already shows the routes).
+        if (isPhone()) window.setTimeout(() => resultsRef.current?.scrollIntoView({ block: 'start', behavior: 'smooth' }), 120);
         const pts = p.routes.flatMap((r) => {
           const cs = r.geometry.coordinates;
           return [cs[0], cs[Math.floor(cs.length / 2)], cs[cs.length - 1]].map(([lng, lat]) => [lat, lng] as [number, number]);
@@ -238,6 +241,7 @@ export default function DirectionsView({ dir, setDir, focusTo }: Props) {
         )}
         {plan && routes.length > 0 && (
           <>
+            <span ref={resultsRef} aria-hidden="true" />
             <p className="hint" style={{ margin: '0 0 2px' }}>
               {routes.length} route{routes.length > 1 ? 's' : ''} for {MODE_VERB[plan.mode]}, leaving {when.now ? 'now' : 'at'} {plan.departure.label} ({plan.departure.dayType}),
               {' '}{plan.preference} preference{plan.maximumAllowedMinutes != null ? `, time limit ${plan.maximumAllowedMinutes} min` : ''}.
