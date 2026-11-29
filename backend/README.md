@@ -197,3 +197,22 @@ does not answer.
   Chinatown/International District.
 - Limits: redacted locations (about 40% of walk-lens reports), reporting delays, the ~220 m grid,
   and synthetic travellers.
+
+## Hosting on Hugging Face Spaces (free)
+
+The API runs as a Docker Space (free CPU tier: 2 vCPU, 16 GB RAM; it sleeps after about two days
+without visitors and wakes in about a minute). The image carries a snapshot of the public data and the
+trained classifier, so it needs no database and no build-time downloads.
+
+```bash
+make refresh                                            # fresh crime data
+.venv/bin/python backend/scripts/build_safe_places.py   # safe places + parking
+.venv/bin/python backend/scripts/build_hazard_zones.py  # hazard zones
+.venv/bin/pip install huggingface_hub
+.venv/bin/hf auth login                                 # once, with your own Hugging Face token
+.venv/bin/python backend/deploy/build_space.py --upload --space <hf-user>/crimeradar-api
+```
+
+Test the same image locally first: `cd data/space-bundle && docker build -t crimeradar-space . &&
+docker run -p 7860:7860 crimeradar-space`, then open http://localhost:7860/docs. The hosted assistant
+uses the template writer (`ASSISTANT_LLM=off`): a 4B model on 2 shared CPUs is too slow for a demo.
