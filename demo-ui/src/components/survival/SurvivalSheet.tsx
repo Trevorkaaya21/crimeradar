@@ -1,9 +1,10 @@
 // The survival instructions over the map: a high-contrast bottom sheet on phones (collapsible) and a side
 // panel on desktop. Official instruction first, then where to go, turn by turn, the checklist and numbers.
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import type { Alert } from '../../api';
 import { useApp } from '../../context';
+import { useSheet } from '../../hooks/useSheet';
 import type { GuidePlan, TripProgress } from '../../hooks/useTripRunner';
 import { formatDistance, formatDuration, formatTime, walkTime } from '../../lib/format';
 import { EMERGENCY_NUMBERS, guidanceFor } from '../../lib/guidance';
@@ -17,7 +18,6 @@ export interface Target {
   reason?: string; kind?: string; address?: string | null; openingHours?: string | null; area?: boolean;
 }
 
-type Size = 'peek' | 'full' | 'min';
 
 interface Props {
   hazard: string;
@@ -45,15 +45,17 @@ interface Props {
 export default function SurvivalSheet(p: Props) {
   const { location } = useApp();
   const guidance = guidanceFor(p.hazard);
-  const [size, setSize] = useState<Size>('peek');
+  const sheetRef = useRef<HTMLElement>(null);
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const { phone, size, setSize, toggle, grabProps } = useSheet(sheetRef, bodyRef, 'peek', { minHeight: 150, topGap: 170, peekShare: 0.46 });
   const titleRef = useRef<HTMLHeadingElement>(null);
   const demo = Boolean(p.alert?.demo);
   const arrived = Boolean(p.progress?.arrived);
 
   useEffect(() => { titleRef.current?.focus(); }, [p.hazard]);
   // While walking, keep the sheet small so the map leads.
-  useEffect(() => { if (p.nav) setSize('min'); }, [p.nav]);
-  useEffect(() => { if (arrived) setSize('peek'); }, [arrived]);
+  useEffect(() => { if (p.nav) setSize('min'); }, [p.nav, setSize]);
+  useEffect(() => { if (arrived) setSize('peek'); }, [arrived, setSize]);
   // The map buttons move with the sheet on phones.
   useEffect(() => {
     document.body.classList.add('survival-on');
@@ -64,12 +66,12 @@ export default function SurvivalSheet(p: Props) {
     document.body.classList.toggle('sheet-full', size === 'full');
   }, [size]);
 
-  const cycle = () => setSize(size === 'min' ? 'peek' : size === 'peek' ? 'full' : 'min');
   const others = [...p.targets, ...p.areas].filter((t) => t.id !== p.target?.id);
 
   return (
-    <aside className={`sv-sheet size-${size}`} role="region" aria-labelledby="sv-title">
-      <button className="sheet-handle" type="button" onClick={cycle}
+    <aside ref={sheetRef} className={`sv-sheet size-${size}`} role="region" aria-labelledby="sv-title">
+      <div className="sheet-grab" {...grabProps} onClick={phone ? toggle : undefined}>
+      <button className="sheet-handle" type="button"
         aria-label={size === 'full' ? 'Make the instructions smaller' : 'Show more instructions'} aria-expanded={size !== 'min'} />
       <div className="sv-head">
         <span className="sv-badge"><Icon name="octagon" className="icon-sm" />Survival mode</span>
@@ -77,8 +79,9 @@ export default function SurvivalSheet(p: Props) {
         <button className="sv-exit" type="button" onClick={p.onExit}>I'm safe · exit</button>
       </div>
       <h1 id="sv-title" ref={titleRef} tabIndex={-1}>{p.hazardLabel}</h1>
+      </div>
 
-      <div className="sv-body">
+      <div className="sv-body" ref={bodyRef}>
         <div className="sv-official">
           <p className="sv-label">
             {p.alert?.instruction ? (demo ? 'Simulated instruction (DEMO)' : `Official instruction${p.alert.sender ? ` · ${p.alert.sender}` : ''}`) : 'Do this now'}

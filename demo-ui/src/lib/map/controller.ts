@@ -128,6 +128,11 @@ export class MapController {
       const attrib = this.map.getContainer().querySelector('.maplibregl-ctrl-attrib');
       attrib?.classList.remove('maplibregl-compact-show');
       attrib?.removeAttribute('open');
+      const btn = attrib?.querySelector('.maplibregl-ctrl-attrib-button');
+      if (btn && !btn.hasAttribute('data-fold')) {
+        btn.setAttribute('data-fold', '');
+        btn.addEventListener('click', () => attrib?.classList.toggle('is-user-open'));
+      }
     };
     this.map.once('idle', foldAttribution);
     this.map.on('load', () => {
