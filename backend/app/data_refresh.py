@@ -157,6 +157,9 @@ def refresh_now(runner=subprocess.run) -> dict:
 def status() -> dict:
     as_of = data_as_of()
     out = {k: v for k, v in _status.items() if k != "running"}
+    from . import data_download
+    if data_download.release_url():
+        out["download"] = data_download.last()
     out.update(enabled=enabled(), running=_lock.locked(), dataAsOf=as_of.isoformat() if as_of else None,
                nextRun=next_run().isoformat(timespec="minutes") if enabled() else None,
                schedule=f"daily at {run_at()[0]:02d}:{run_at()[1]:02d} UTC" if enabled() else "off",

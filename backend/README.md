@@ -198,24 +198,38 @@ does not answer.
 - Limits: redacted locations (about 40% of walk-lens reports), reporting delays, the ~220 m grid,
   and synthetic travellers.
 
-## Hosting on Hugging Face Spaces (free)
+## Hosting for free on Render (no card)
 
-The API runs as a Docker Space (free CPU tier: 2 vCPU, 16 GB RAM; it sleeps after about two days
-without visitors and wakes in about a minute). The image carries a snapshot of the public data and the
-trained classifier, so it needs no database and no build-time downloads.
+The API runs on Render's free web service plan, which needs no payment method: if a free limit is
+ever reached, Render suspends the service instead of billing. (Hugging Face now charges for Docker
+Spaces, and Google Cloud Run needs a card on file.)
 
-```bash
-make refresh                                            # fresh crime data
-.venv/bin/python backend/scripts/build_safe_places.py   # safe places + parking
-.venv/bin/python backend/scripts/build_hazard_zones.py  # hazard zones
-.venv/bin/pip install huggingface_hub
-.venv/bin/hf auth login                                 # once, with your own Hugging Face token
-.venv/bin/python backend/deploy/build_space.py --upload --space <hf-user>/crimeradar-api
+```
+GitHub Actions, daily at 18:00 UTC (.github/workflows/publish-data.yml, free on public repos)
+   ingest -> dbt build -> export; Mondays also safe places, hazard zones and the exposure grid
+   -> uploads the files + manifest.json (sha256 of each) to the release "data-latest"
+Render free web service (backend/deploy/Dockerfile.render, 512 MB)
+   on start: downloads the newest files from that release (~15 MB, app/data_download.py)
+   while awake: checks again every hour
 ```
 
-Test the same image locally first: `cd data/space-bundle && docker build -t crimeradar-space . &&
-docker run -p 7860:7860 crimeradar-space`, then open http://localhost:7860/docs. The hosted assistant
-uses the template writer (`ASSISTANT_LLM=off`): a 4B model on 2 shared CPUs is too slow for a demo.
+**Create the service (once):** Render Dashboard → **New → Web Service** → **Public Git Repository**
+`https://github.com/Trevorkaaya21/crimeradar` → Language **Docker** → Dockerfile path
+`backend/deploy/Dockerfile.render`, Docker build context `.` → Instance type **Free** → Health check
+path `/api/health` → Deploy. No environment variables are needed; the Dockerfile sets them.
+
+What to expect on the free plan:
+
+- It sleeps after 15 minutes without visitors; the next visit takes about a minute to wake it (open
+  `/api/health` a minute before a demo).
+- 750 free hours a month; a sleeping service uses none.
+- The hazard classifier is not deployed (its model needs more than 512 MB): `/api/hazard/*` answers
+  503 and alerts use their official event codes. Peak memory without it: about 360 MB.
+- The assistant uses the template writer (`ASSISTANT_LLM=off`).
+- To redeploy after a merge, click **Manual Deploy → Deploy latest commit** in the Render dashboard.
+
+The full image with the pipeline and the classifier (`backend/deploy/Dockerfile`, bundled by
+`build_space.py`) still works on any Docker host with 1 GB or more.
 
 ## Disaster simulator
 
@@ -341,5 +355,5 @@ warning; the app must say so (every response has `disclaimer`) and point to offi
   refresh warms it straight away. The live model uses reports up to 14 days before the publish date.
 - A failed step leaves the previous files in place; `GET /api/data/status` reports the error, the data
   date and the next run.
-- It is off unless `CRIMERADAR_AUTO_REFRESH=1` (the Hugging Face image sets it). Run it once by hand with
+- It is off unless `CRIMERADAR_AUTO_REFRESH=1` (the full image in `backend/deploy/Dockerfile` sets it; the Render service gets its data from GitHub Actions instead). Run it once by hand with
   `PYTHONPATH=backend .venv/bin/python -m app.data_refresh`.
