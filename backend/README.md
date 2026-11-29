@@ -327,3 +327,19 @@ All free, no keys; requests send only the project User-Agent.
 
 Every outlook response carries the attribution of the sources it shows. The outlook is not an official
 warning; the app must say so (every response has `disclaimer`) and point to official alerts.
+
+## Daily data refresh
+
+`app/data_refresh.py` keeps the hosted API on the newest crime data without a restart:
+
+- Once a day (`CRIMERADAR_REFRESH_AT`, default 17:45 UTC, after the city's ~16:00 UTC update) and soon
+  after start-up when the data is older than `CRIMERADAR_REFRESH_STALE_HOURS` (26), it runs the data
+  team's pipeline unchanged: `python -m pipeline ingest`, `dbt build`, `python -m pipeline export`.
+- The ingest step downloads only the last 90 days (everything once a week) and skips the run when the
+  city has published nothing new.
+- `scoring.riskmodel.get_model()` notices the new files and rebuilds the model on the next request; the
+  refresh warms it straight away. The live model uses reports up to 14 days before the publish date.
+- A failed step leaves the previous files in place; `GET /api/data/status` reports the error, the data
+  date and the next run.
+- It is off unless `CRIMERADAR_AUTO_REFRESH=1` (the Hugging Face image sets it). Run it once by hand with
+  `PYTHONPATH=backend .venv/bin/python -m app.data_refresh`.

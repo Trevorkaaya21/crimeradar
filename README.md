@@ -224,6 +224,20 @@ flowchart LR
   ([data contract](docs/data-contract.md)).
 - **Charts** (`pipeline/charts.py`): six slide-ready charts in `presentation/charts/`.
 
+**Always the latest data:**
+- The Seattle Police Department republishes its crime data once a day on data.seattle.gov (around
+  16:00 UTC); there is no live feed of individual crime reports, so daily is as fresh as it gets.
+- The hosted API runs the pipeline above (ingest, dbt build with its tests, export) **inside itself
+  every day at 17:45 UTC**, and right after start-up when its data is more than a day old. Each run
+  downloads only the last 90 days (everything once a week) and is skipped when the city published
+  nothing new. If any step fails, the previous data keeps being served.
+- The risk model rebuilds itself as soon as new files appear, using every report up to 14 days before
+  the city's publish date (newer days are still filling in), so routes, parking, the assistant and the
+  heatmap always reflect the newest complete data. `GET /api/data/status` shows the data date, the
+  last run and the next one.
+- Real-time incidents come from Seattle Fire 911 dispatches and the alert feeds, refreshed every few
+  minutes. The GitHub Actions workflow still refreshes the data daily for the charts and Tableau.
+
 **Privacy:**
 - Locations travel in request bodies, never in URLs, and the access log redacts coordinates.
 - Nothing about a trip or a question is stored; follow-up questions work because the app sends the
@@ -264,7 +278,8 @@ All free and open.
    the city's.
 3. **Intensity** = incidents per year in the block x how much busier that hour is than an average hour.
 
-Route exposure is the sum over 25 m steps of (step length x intensity of the block at the time you
+The model uses the two years ending 14 days before the city's latest publish date and rebuilds itself
+after every daily refresh. Route exposure is the sum over 25 m steps of (step length x intensity of the block at the time you
 reach it). Levels: elevated from the 75th percentile of block-hours, high from the 95th. When the data
 team's segment model (`risk_by_segment_hour.parquet`) is ready, it can replace steps 1 to 3 behind the
 same interface.
@@ -374,7 +389,7 @@ Interactive docs at `/docs` when the backend runs. All paths start with `/api`.
 | `POST /outlook` · `GET /outlook/areas?bbox=` · `GET /outlook/sources` | Calamities that may be coming near you · their areas · feed health |
 | `GET /hazard-grid?hazard=` · `POST /safe-areas` | Worst and safest blocks for a hazard · where to go from where you are |
 | `POST /simulate` · `GET /simulate/presets` | A simulated calamity with zones, a safe place and a route · demo scenarios |
-| `GET /health` | Status and which data files are loaded |
+| `GET /health` · `GET /data/status` | Status and loaded files · data date, last and next daily refresh |
 
 ---
 
