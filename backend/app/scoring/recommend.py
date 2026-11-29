@@ -102,6 +102,12 @@ def recommend(routes: list[RouteInput], mode: str = "walk", preference: str = "b
             explanation = ("The fastest route is recommended. Other routes within your time limit are only "
                            f"{pct(improvement(lowest))}% lower in crime exposure, below the "
                            f"{pct(preset['gain'])}% needed to be worth a detour.")
+        elif (overall is not None and overall.exposure is not None and overall.exposure < fe
+              and overall not in eligible):
+            explanation = (f"The fastest route is recommended. A route with {pct(improvement(overall))}% lower crime "
+                           f"exposure exists, but it takes {minutes(overall.duration)}, over your limit of "
+                           f"{minutes(max_seconds)}, and {pct(improvement(overall))}% is below the "
+                           f"{pct(preset['gain'])}% needed to be worth a detour.")
         elif any(r.exposure is None for r in eligible):
             explanation = ("The fastest route is recommended. Some other routes within your time limit could not be "
                            "scored, and none of the scored ones has lower crime exposure.")

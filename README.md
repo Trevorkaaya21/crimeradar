@@ -19,6 +19,10 @@ switches to survival mode and guides you to a safe place.
 
 Everything runs on **free, open data and open-source software**. No paid APIs, no API keys.
 
+**Try the live API:** [crimeradar-0dvf.onrender.com/docs](https://crimeradar-0dvf.onrender.com/docs)
+(interactive docs; data freshness at [/api/data/status](https://crimeradar-0dvf.onrender.com/api/data/status)).
+It runs on a free plan that sleeps when idle, so the first visit after a quiet spell takes about a minute.
+
 | 84% of reports can't happen to someone walking | After 8pm, crimes against walkers cluster |
 |---|---|
 | ![Share of reports by lens](presentation/charts/01_lens_mix.png) | ![Walk-lens crimes after 8pm](presentation/charts/06_walk_night_map.png) |
