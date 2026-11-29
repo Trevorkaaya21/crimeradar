@@ -213,6 +213,8 @@ Render free web service (backend/deploy/Dockerfile.render, 512 MB)
    while awake: checks again every hour
 ```
 
+**Live:** https://crimeradar-0dvf.onrender.com (docs at `/docs`).
+
 **Create the service (once):** Render Dashboard → **New → Web Service** → **Public Git Repository**
 `https://github.com/Trevorkaaya21/crimeradar` → Language **Docker** → Dockerfile path
 `backend/deploy/Dockerfile.render`, Docker build context `.` → Instance type **Free** → Health check

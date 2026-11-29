@@ -189,3 +189,13 @@ def test_live_model_follows_the_newest_complete_data_and_reloads(exports_dir, tm
     second = riskmodel.get_model()                               # the daily refresh wrote new files
     assert second is not first and second.window_end == datetime(2026, 12, 6)
     riskmodel.reset()
+
+
+def test_a_slightly_safer_route_over_the_limit_is_not_called_the_lowest():
+    """Seen live: R3 had less exposure but was over the time limit and under the 15% bar; the old
+    explanation wrongly said the fastest route had the lowest exposure."""
+    d = recommend([RouteInput("R1", 2040, 2500, 65.2), RouteInput("R2", 2280, 2700, 80.0),
+                   RouteInput("R3", 2460, 2900, 58.0)], "walk", "balanced")
+    assert d["recommendedId"] == "R1"
+    assert "lowest crime exposure" not in d["explanation"]
+    assert "over your limit" in d["explanation"] and "below the 15%" in d["explanation"]
