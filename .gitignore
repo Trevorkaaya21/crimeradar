@@ -28,3 +28,6 @@ logs/
 # Frontend (team member C)
 node_modules/
 dist/
+
+# Backend (team member B): trained models are rebuilt, never committed
+backend/ml/**/output/*.joblib
