@@ -10,19 +10,21 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from . import alerts_store, config, privacy
-from .routers import alerts, assistant, hazard, hazard_zones, routes, safe_places, simulate
+from . import alerts_store, config, outlook_store, privacy
+from .routers import alerts, assistant, hazard, hazard_zones, outlook, routes, safe_places, simulate
 
 privacy.install()
 
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
-    # Loads the alerts snapshot; starts the feed refresher unless CRIMERADAR_OFFLINE is set.
+    # Load the alerts and outlook snapshots; start their refreshers unless CRIMERADAR_OFFLINE is set.
     refresher = alerts_store.start()
+    outlook_refresher = outlook_store.start()
     try:
         yield
     finally:
+        await outlook_store.stop(outlook_refresher)
         await alerts_store.stop(refresher)
 
 
@@ -57,3 +59,4 @@ def health() -> dict:
 
 app.include_router(alerts.router, prefix="/api")
 app.include_router(hazard.router, prefix="/api")
+app.include_router(outlook.router, prefix="/api")
