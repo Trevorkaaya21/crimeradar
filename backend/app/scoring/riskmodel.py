@@ -109,14 +109,20 @@ class LensModel:
 
 
 class RiskModel:
-    def __init__(self, exports: Path | None = None):
+    def __init__(self, exports: Path | None = None, history_end: datetime | None = None):
+        """`history_end` builds the model as if it were that date: only incidents before it are used
+        (for backtests). History then starts `HISTORY_YEARS` earlier or at the first incident, whichever
+        is later, and the evidence window is the 12 months before it. Leave it out for the live model."""
         self.exports = Path(exports or config.app_exports())
         path = self.exports / "incidents.parquet"
         if not path.exists():
             raise DataNotReady(f"{path} not found: run `make refresh` first (see backend/README.md)")
         con = duckdb.connect()
         window = self.exports / "analysis_window.parquet"
-        if window.exists():
+        if history_end is not None:
+            end = as_of = history_end
+            start = end - timedelta(days=365)
+        elif window.exists():
             start, end, as_of = con.execute(
                 f"select window_start, window_end, data_as_of from read_parquet('{window}')").fetchone()
         else:
@@ -124,6 +130,10 @@ class RiskModel:
             start, as_of = end - timedelta(days=365), end
         self.window_start, self.window_end, self.data_as_of = start, end, as_of
         self.history_start = end.replace(year=end.year - HISTORY_YEARS)
+        if history_end is not None:
+            first = con.execute(f"select min(offense_at) from read_parquet('{path}')").fetchone()[0]
+            if first is not None and first > self.history_start:
+                self.history_start = first
         self.years = (end - self.history_start).days / 365.25
         self.recent_years = max((end - start).days / 365.25, 0.25)
         self.lenses: dict[str, LensModel] = {}
