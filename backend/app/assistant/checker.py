@@ -41,7 +41,7 @@ TIME_RE = re.compile(r"\b(\d{1,2})(?::(\d{2}))?\s*(am|pm|a\.m\.|p\.m\.)", re.I)
 # "16 fewer reports" is a count too: allow a comparison word between the number and its unit.
 NUM_RE = re.compile(r"(?<![\w.])(\d+(?:[.,]\d+)?)(?![\w.]*\d)\s*(?:(?:more|fewer|less|extra|additional|longer|"
                     r"shorter|lower|higher)\s+)?(" + "|".join(p for p, _ in UNIT_KIND) + r")?", re.I)
-ROUTE_ID = re.compile(r"\bR(\d)\b")
+ROUTE_ID = re.compile(r"\b([RP]\d)\b")
 
 
 @dataclass
@@ -127,7 +127,7 @@ def check(answer: str, facts: Facts, question: str = "") -> CheckResult:
             unsupported.append(m.group(0))
     text = TIME_RE.sub(" ", text)
     for m in ROUTE_ID.finditer(text):
-        if f"R{m.group(1)}" not in facts.route_ids:
+        if m.group(1) not in facts.route_ids:
             unsupported.append(m.group(0))
     text = ROUTE_ID.sub(" ", text)
     question_numbers = {_num(n) for n, _ in NUM_RE.findall(TIME_RE.sub(" ", question))}

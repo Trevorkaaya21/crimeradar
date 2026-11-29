@@ -14,6 +14,7 @@ from pydantic import BaseModel, Field
 from ..scoring import clock
 from ..scoring.riskmodel import DAY_TYPES, GRID, DataNotReady, RiskModel, get_model
 from ..scoring.routing import RoutingError, get_router
+from ..scoring.parking import ParkingError, find_parking
 from ..scoring.service import TripError, plan_trip, timeline
 
 router = APIRouter(tags=["routes"])
@@ -124,3 +125,23 @@ def heatmap(response: Response,
     return {"type": "FeatureCollection", "lens": lens, "dayType": dayType, "hour": hour, "features": features}
 
 
+
+
+class ParkingRequest(BaseModel):
+    near: LatLng
+    arriveAt: str | None = Field(None, description="ISO date-time in Seattle time, or 'now' (default)")
+    stayMinutes: int = Field(120, ge=15, le=24 * 60)
+    radiusM: int = Field(600, ge=100, le=2000)
+    limit: int = Field(3, ge=1, le=10)
+
+
+@router.post("/parking")
+def parking(req: ParkingRequest, response: Response) -> dict:
+    """Parking near a destination ranked by car break-ins during your stay and the walk to the door."""
+    response.headers.update(NO_STORE)
+    model = model_or_503()
+    arrive = departure_or_422(req.arriveAt)
+    try:
+        return find_parking(model, (req.near.lat, req.near.lng), arrive, req.stayMinutes, req.radiusM, req.limit)
+    except ParkingError as exc:
+        raise HTTPException(422, str(exc)) from None

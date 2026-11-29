@@ -180,3 +180,11 @@ def test_area_question_after_a_route_question():
 def test_checker_binds_comparisons_to_their_unit():
     r = check("R2 has 16 fewer reports and is 7 min longer.", _facts())
     assert r.unsupported == ["16 fewer reports"]
+
+
+def test_parking_question(model, router, monkeypatch, geodata_dir):
+    from .conftest import CENTER
+    monkeypatch.setattr(places, "lookup", lambda name, client=None: places.Place("Stadium", *CENTER, "x"))
+    out = service.answer("Where should I park near the stadium at 6pm?", model, router, now=NOW, use_llm=False)
+    assert out["intent"] == "parking" and out["check"]["passed"], out
+    assert out["parking"]["spots"] and out["answer"].startswith("Park at P1")

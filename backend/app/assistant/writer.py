@@ -58,12 +58,26 @@ def template_area(facts: dict) -> str:
             f"{facts['dataLimits'][-1]}")
 
 
+def template_parking(facts: dict) -> str:
+    best = facts["spots"][0]
+    parts = [f"Park at {best['id']}, {best['name']}: {best['reason']}."]
+    if len(facts["spots"]) > 1:
+        alt = facts["spots"][1]
+        parts.append(f"Next best is {alt['id']}, {alt['name']} ({alt['walkMinutes']} min walk).")
+    parts.append(f"I compared {facts['lotsCompared']} spots for {facts['arrive']} to {facts['leave']}.")
+    parts.append(facts["dataLimits"][-1])
+    return " ".join(parts)
+
+
+PARKING_RULE = ("\nThis is a parking question: recommend the first spot (P1) with its reason, mention one alternative, "
+                "and use spot names exactly as given.")
 AREA_RULE = ("\nThis is a question about one place, not a trip: describe how busy it is for reports at that time, "
              "using level, reportsNearby, busiestHour and quietestHour. Give no departure advice.")
 
 
 def write_llm(question: str, facts: dict, feedback: str | None = None, previous: str | None = None) -> str:
-    system = SYSTEM + (AREA_RULE if "place" in facts and "routes" not in facts else "")
+    system = SYSTEM + (AREA_RULE if "place" in facts and "routes" not in facts else "") + \
+        (PARKING_RULE if "spots" in facts else "")
     messages = [{"role": "system", "content": system},
                 {"role": "user", "content": f"QUESTION: {question}\nFACTS: {json.dumps(facts, ensure_ascii=False)}"}]
     if feedback and previous:

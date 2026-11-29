@@ -151,3 +151,24 @@ def test_missing_data_gives_503(monkeypatch, tmp_path):
     riskmodel.reset()
     assert TestClient(app).get("/api/risk/meta").status_code == 503
     riskmodel.reset()
+
+
+def test_parking_endpoint(model, geodata_dir):
+    from .conftest import CENTER
+    client = TestClient(app)
+    body = {"near": {"lat": CENTER[0], "lng": CENTER[1]}, "arriveAt": "2026-11-28T18:30", "stayMinutes": 180}
+    r = client.post("/api/parking", json=body)
+    assert r.status_code == 200 and r.headers["cache-control"] == "no-store"
+    data = r.json()
+    assert data["source"] == "osm-lots" and data["spots"] and data["leaveLabel"] == "9:30 pm"
+    ids = [s["id"] for s in data["spots"]]
+    assert ids == [f"P{i + 1}" for i in range(len(ids))]
+    assert all(s["access"] not in ("private", "no") for s in data["spots"])
+    far = client.post("/api/parking", json={**body, "near": {"lat": 40.0, "lng": -100.0}})
+    assert far.status_code == 422
+
+
+def test_parking_falls_back_to_street_blocks(model, empty_data_dir):
+    from app.scoring.parking import find_parking
+    res = find_parking(model, HOT, datetime(2026, 11, 28, 18, 30), 60)
+    assert res["source"] == "street-blocks" and res["spots"][0]["type"] == "street"

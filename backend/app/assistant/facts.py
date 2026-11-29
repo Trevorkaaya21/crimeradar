@@ -98,3 +98,35 @@ def area_facts(report: dict, place: str, when: datetime, notes: list[str]) -> tu
         "reportTypeCounted": LENS_WORD[report["lens"]], "dataLimits": notes,
     }
     return compact, f
+
+
+def parking_facts(result: dict, place: str) -> tuple[dict, Facts]:
+    f = Facts()
+    for label in (result["arriveLabel"], result["leaveLabel"]):
+        t = datetime.strptime(label.replace("pm", "PM").replace("am", "AM"), "%I:%M %p" if ":" in label else "%I %p")
+        f.add("time", t.hour * 60 + t.minute)
+    f.add("minutes", result["stayMinutes"])
+    f.add("meters", result["radiusM"])
+    f.add("number", result["candidates"])
+    f.add("count", result["candidates"])
+    for n in result["dataNotes"]:
+        f.add_text(n)
+    spots = []
+    for sp in result["spots"]:
+        f.route_ids.add(sp["id"])
+        f.add("minutes", sp["walkMinutes"])
+        f.add("meters", sp["walkMeters"])
+        f.add("percent", abs(sp["vsAveragePercent"]))
+        f.add("score", sp["score"])
+        f.add("number", sp["score"])
+        f.add("count", sp["evidence"]["incidents"])
+        f.add("number", sp["evidence"]["incidents"])
+        f.add("meters", sp["evidence"]["radiusM"])
+        f.add_text(sp["name"])
+        f.add_text(sp["reason"])
+        spots.append({k: sp[k] for k in ("id", "name", "type", "walkMinutes", "level", "vsAveragePercent", "fee")}
+                     | {"reportsNearby": sp["evidence"]["incidents"], "reason": sp["reason"]})
+    compact = {"parkingNear": place, "arrive": result["arriveLabel"], "leave": result["leaveLabel"],
+               "lotsCompared": result["candidates"], "spots": spots,
+               "reportTypeCounted": LENS_WORD["park"], "dataLimits": result["dataNotes"]}
+    return compact, f

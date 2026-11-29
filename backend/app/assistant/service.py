@@ -11,18 +11,20 @@ from ..geo import Pt
 from ..scoring import clock
 from ..scoring.riskmodel import RiskModel
 from ..scoring.routing import Router, RoutingError
+from ..scoring.parking import ParkingError, find_parking
 from ..scoring.service import TripError, plan_trip, timeline
 from . import llm
 from .checker import Facts, check
-from .facts import area_facts, route_facts
+from .facts import area_facts, parking_facts, route_facts
 from .parse import Slots, parse
 from . import places as places_mod
 from .places import Place
-from .writer import template_area, template_route, write_llm
+from .writer import template_area, template_parking, template_route, write_llm
 
 HERE = "__here__"
 HELP = ("Ask me things like: \"Walk from Pike Place to Capitol Hill at 10pm\", \"What if I leave at 11?\", "
-        "\"By bike?\", \"When should I leave for the Space Needle?\" or \"How is Pioneer Square at night?\". "
+        "\"By bike?\", \"When should I leave for the Space Needle?\", \"How is Pioneer Square at night?\" or "
+        "\"Where should I park near Lumen Field?\". "
         "I compare up to 3 routes for the time you travel and say why I pick one.")
 
 
@@ -69,9 +71,6 @@ def answer(message: str, model: RiskModel, router: Router, context: dict | None 
     slots = parse(message, now, previous)
     if slots.intent == "help":
         return _reply(HELP, slots, "help")
-    if slots.intent == "parking":
-        return _reply("Parking suggestions are not ready in the assistant yet. Ask me about a walking or biking "
-                      "trip instead.", slots, "parking")
     if not slots.destination:
         return _reply("Where are you going? For example: \"from Pike Place to Capitol Hill at 9pm\".", slots,
                       slots.intent)
@@ -81,6 +80,16 @@ def answer(message: str, model: RiskModel, router: Router, context: dict | None 
                       "neighborhood name.", slots, slots.intent)
     depart = datetime.fromisoformat(slots.leave_at) if slots.leave_at else now
     places = {"to": {"name": dest.name, "lat": dest.lat, "lng": dest.lng, "source": dest.source}}
+
+    if slots.intent == "parking":
+        try:
+            result = find_parking(model, (dest.lat, dest.lng), depart)
+        except ParkingError as exc:
+            return _reply(str(exc), slots, "parking", places=places)
+        compact, facts = parking_facts(result, dest.name)
+        written = _write(message, compact, facts, template_parking(compact), use_llm)
+        return {"intent": "parking", "context": slots.to_dict(), "places": places, "parking": result,
+                "facts": compact, **written}
 
     if slots.intent == "area":
         report = model.area_report(dest.lat, dest.lng, depart, slots.lens)

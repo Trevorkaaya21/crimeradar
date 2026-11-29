@@ -295,6 +295,23 @@ class RiskModel:
             "topOffenses": [{"offense": m.offenses[i], "count": n} for i, n in top],
         }
 
+    def nearby_incidents(self, lat: float, lng: float, lens: str, dtype: int, hours: set[int],
+                         radius_m: float) -> tuple[int, dict[str, int]]:
+        """Recent reports of a lens within radius_m, on the same kind of day, in the given hours."""
+        m = self.lens(lens)
+        cell = GRID.cell(lat, lng)
+        n, offenses = 0, {}
+        if cell < 0:
+            return 0, {}
+        for dr in (-1, 0, 1):
+            for dc in (-1, 0, 1):
+                for la, lo, d, h, o in m.recent.get(cell + dr * 100 + dc, ()):
+                    if int(d) == dtype and int(h) in hours and haversine((la, lo), (lat, lng)) <= radius_m:
+                        n += 1
+                        name = m.offenses[int(o)]
+                        offenses[name] = offenses.get(name, 0) + 1
+        return n, offenses
+
     def area_report(self, lat: float, lng: float, when: datetime, lens: str = "walk", radius_m: int = 150) -> dict:
         """How busy one spot is for a lens at a time, with the evidence behind it."""
         m = self.lens(lens)
