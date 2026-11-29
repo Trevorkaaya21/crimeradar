@@ -31,3 +31,6 @@ dist/
 
 # Backend (team member B): trained models are rebuilt, never committed
 backend/ml/**/output/*.joblib
+
+# Trip simulation (team member B): rebuilt on every run
+backend/eval/output/neighborhood_shift.csv

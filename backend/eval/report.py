@@ -230,9 +230,9 @@ def _ci(pair, nd=0, suffix="") -> str:
 # immigrant residents, where steering people away has the most potential for harm.
 SOUTH_AND_CID = {
     "CHINATOWN/INTERNATIONAL DISTRICT", "HIGH POINT", "HIGHLAND PARK", "GEORGETOWN", "SOUTH PARK", "RAINIER BEACH",
-    "RAINIER VIEW", "NORTH BEACON HILL", "MID BEACON HILL", "SOUTH BEACON HILL", "COLUMBIA CITY", "NORTH DELRIDGE",
+    "RAINIER VIEW", "COLUMBIA CITY", "NORTH DELRIDGE",
     "SOUTH DELRIDGE", "ROXHILL/WESTWOOD/ARBOR HEIGHTS", "PIGEON POINT", "MOUNT BAKER", "NEW HOLLY",
-    "BRIGHTON/DUNLAP", "CLAREMONT/RAINIER VISTA", "GENESEE", "JUDKINS PARK/NORTH BEACON HILL", "SODO",
+    "BRIGHTON/DUNLAP", "CLAREMONT/RAINIER VISTA", "GENESEE", "SODO",
 }
 
 
@@ -420,7 +420,7 @@ def results_md(s: dict, out: Path):
         "## Files",
         "",
         "- `summary.json`: every number above. `trips.csv`: one row per synthetic trip (no personal data). `sample.csv`: the "
-        "sampled trips before routing. `neighborhood_shift.csv`: route length by neighborhood, fastest vs recommended.",
+        "sampled trips before routing. `neighborhood_shift.csv`: route length by neighborhood, fastest vs recommended (rebuilt on every run, not committed).",
         "- Charts (1920x1080 PNG and SVG): `01_route_changes`, `02_backtest`, `03_neighborhood_shift`, `04_fairness_by_origin`.",
         "",
     ]

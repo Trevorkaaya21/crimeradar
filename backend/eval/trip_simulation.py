@@ -517,6 +517,13 @@ def backtest_summary(df: pd.DataFrame, cutoff: datetime, future: FutureIncidents
     return out
 
 
+def crime_tiers(walk_reports: pd.Series) -> dict[str, str]:
+    """high / middle / low: thirds of neighborhoods ranked by walk-lens reports."""
+    ranked = walk_reports.sort_values(ascending=False, kind="stable")
+    k = len(ranked)
+    return {n: ("high" if i < k / 3 else "middle" if i < 2 * k / 3 else "low") for i, n in enumerate(ranked.index)}
+
+
 def fairness_summary(df: pd.DataFrame, walk_reports: pd.Series, seed: int) -> dict:
     fast_km: Counter = Counter()
     rec_km: Counter = Counter()
@@ -542,9 +549,7 @@ def fairness_summary(df: pd.DataFrame, walk_reports: pd.Series, seed: int) -> di
     top5 = -avoided.delta_km.head(5).sum() / total_avoided * 100 if total_avoided else None
 
     # crime level of the origin neighborhood: terciles of neighborhoods by walk-lens reports
-    ranked = walk_reports.sort_values(ascending=False)
-    k = len(ranked)
-    tier = {n: ("high" if i < k / 3 else "middle" if i < 2 * k / 3 else "low") for i, n in enumerate(ranked.index)}
+    tier = crime_tiers(walk_reports)
     d = df.assign(tier=df.origin_neighborhood.map(tier).fillna("low"))
     tiers = {}
     for t in ("high", "middle", "low"):
@@ -583,7 +588,7 @@ def fairness_summary(df: pd.DataFrame, walk_reports: pd.Series, seed: int) -> di
         "kmAvoidedTotal": _r(total_avoided, 1),
         "top3ShareOfAvoidedKmPercent": _r(top3),
         "top5ShareOfAvoidedKmPercent": _r(top5),
-        "highCrimeNeighborhoods": sorted(high_names),
+        "highCrimeNeighborhoodCount": len(high_names),
         "highCrimeShareOfRouteKm": {"fastestPercent": _r(100 * hf / tf), "recommendedPercent": _r(100 * hr / tr)},
         "byOriginCrimeLevel": tiers,
         "changedTripsByOrigin": [{"neighborhood": n, "changedTrips": int(c), "trips": int(trips_by_origin[n]),
@@ -685,7 +690,10 @@ def main(argv=None) -> int:
         "backtest": bt,
         "fairness": fair,
     }
-    keep = [c for c in res.columns if not c.startswith("_")]
+    # trips.csv carries the origin's crime level rather than neighborhood names (those are in
+    # neighborhood_shift.csv, which is rebuilt on every run and not committed)
+    res["origin_crime_level"] = res.origin_neighborhood.map(crime_tiers(walk_reports)).fillna("low")
+    keep = [c for c in res.columns if not c.startswith("_") and c != "origin_neighborhood"]
     res[keep].to_csv(args.out / "trips.csv", index=False)
     table.round(3).to_csv(args.out / "neighborhood_shift.csv", index=False)
     (args.out / "summary.json").write_text(json.dumps(summary, indent=2, default=str) + "\n")
