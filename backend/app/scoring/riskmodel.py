@@ -262,7 +262,8 @@ class RiskModel:
             "level": self.level(lens, per_km) if known else "unknown",
             "score": self.score(lens, per_km) if known else None,
             "segments": _segments(levels),
-            "hotspots": self._hotspots(lens, levels, steps),
+            "hotspots": (hot := self._hotspots(lens, levels, steps))[:8],
+            "hotspotsTotal": len(hot),
             "evidence": self._evidence(lens, coords, cells_seen),
         }
 
@@ -273,7 +274,7 @@ class RiskModel:
             if level == "high" and cell != last_cell and (not out or along - out[-1]["alongM"] > 150):
                 out.append({"lat": round(pt[0], 5), "lng": round(pt[1], 5), "alongM": round(along)})
             last_cell = cell
-        return out[:8]
+        return out
 
     def _evidence(self, lens: str, coords: list[Pt], cells_seen: dict) -> dict:
         """Reports of this lens within EVIDENCE_RADIUS_M of the route in the last 12 months, at the same

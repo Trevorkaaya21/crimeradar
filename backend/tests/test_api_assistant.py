@@ -188,3 +188,8 @@ def test_parking_question(model, router, monkeypatch, geodata_dir):
     out = service.answer("Where should I park near the stadium at 6pm?", model, router, now=NOW, use_llm=False)
     assert out["intent"] == "parking" and out["check"]["passed"], out
     assert out["parking"]["spots"] and out["answer"].startswith("Park at P1")
+
+
+def test_when_should_i_leave_for_a_place():
+    s = parse_rules("When should I leave for Volunteer Park?", NOW)
+    assert s.intent == "best_time" and s.destination == "Volunteer Park"
