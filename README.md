@@ -14,6 +14,8 @@ switches to survival mode and guides you to a safe place.
   scoring API, not from the language model's imagination.
 - **In an emergency** (earthquake, flood, tsunami, wildfire, chemical leak, an attack), it picks up
   official alerts and points you to the nearest suitable safe place.
+- **Before it happens**, it watches free NASA, NOAA and USGS feeds for calamities that may be coming,
+  and shows which areas are most and least exposed.
 
 Everything runs on **free, open data and open-source software**. No paid APIs, no API keys.
 
@@ -134,12 +136,26 @@ Without a model, templates write every answer, so the assistant always works.
 - **Official hazard zones**: FEMA flood zones, Seattle landslide and liquefaction areas, Washington DNR
   tsunami inundation and the USGS Mount Rainier lahar zone (2,815 polygons).
 
-### 7. Coming in the next pull request
+### 7. Hazard outlook: what may be coming, and where is safest
 
-- **Disaster simulator** (a digital twin for demos): choose where you are and where a calamity
-  happens, and get a route to safety that avoids the danger zone, with shareable scenario links.
-- **Hazard outlook**: free NASA, NOAA and USGS feeds watched for calamities that may be coming, and
-  which areas are most and least exposed.
+- Free feeds are watched in the background for calamities that may be coming: NASA EONET, GDACS
+  (UN / European Commission), tsunami.gov, NOAA storm, rainfall and river outlooks, the NWS, USGS and
+  Open-Meteo forecasts and air quality.
+- `POST /api/outlook` says what may be coming near you; `GET /api/outlook/areas` draws the affected
+  areas.
+- Every Seattle block has an exposure score (0 to 100) for tsunami, flood, earthquake and volcano,
+  from official hazard zones and elevation: `GET /api/hazard-grid` shows the worst and safest areas.
+- `POST /api/safe-areas` tells you where to go: the nearest low-exposure blocks and suitable safe
+  places.
+
+### 8. Disaster simulator: a digital twin for demos
+
+`POST /api/simulate`: choose where you are, where a calamity happens and how big it is (an earthquake,
+tsunami, flood, wildfire with wind, chemical leak or air raid). The simulator draws the severe and
+moderate zones, says whether you are inside them, picks a suitable safe place, and routes you there
+avoiding the severe zone, with step-by-step guidance such as *"Head southeast · 430 m · 6 min"*.
+`GET /api/simulate/presets` has six ready-made demo scenarios, and every scenario has a share link.
+Results are labeled as simulations: explainable rules of thumb, not official hazard modelling.
 
 ---
 
@@ -179,6 +195,8 @@ flowchart LR
     GOLD -->|"incidents.parquet"| API["FastAPI backend<br/>risk model, routes, parking,<br/>assistant, survival mode"]
     OSM["OpenStreetMap + Seattle open data<br/>safe places, parking, hazard zones"] -->|"build scripts"| API
     FEEDS["NWS, USGS, FEMA IPAWS,<br/>Seattle Fire 911"] -->|"background refresh"| API
+    OUTLOOK["NASA EONET, GDACS, tsunami.gov,<br/>NOAA, Open-Meteo"] -->|"background refresh"| API
+    TERRAIN["AWS Terrain Tiles"] -->|"build script"| API
     ROUTING["OSRM + Valhalla routing<br/>Photon search"] <--> API
     LLM["Ollama (local model)"] <--> API
     API -->|"JSON /api/..."| WEB["React + MapLibre app"]
@@ -227,6 +245,10 @@ All free and open.
 | Real-time 911 dispatches | [Seattle Fire Real Time 911](https://data.seattle.gov/d/kzjm-xkqj) | Nearby incidents |
 | Safe places, parking | City of Seattle open data (emergency hubs, fire, police, hospitals, community centres); © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors (ODbL) | Safe places, parking search |
 | Hazard zones | FEMA National Flood Hazard Layer; Seattle Environmentally Critical Areas; Washington DNR tsunami inundation; USGS Mount Rainier lahar | Survival mode |
+| Natural events, global disasters | [NASA EONET](https://eonet.gsfc.nasa.gov/), [GDACS](https://www.gdacs.org/) | Outlook |
+| Tsunami messages; storm, rainfall and river outlooks | [tsunami.gov](https://www.tsunami.gov/), NOAA SPC, WPC and NWPS | Outlook |
+| Forecasts, air quality | [Open-Meteo](https://open-meteo.com/) (free for non-commercial use) | Outlook |
+| Elevation | [AWS Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) (Mapzen) | Exposure scores, high ground, simulator |
 | Routing, search | [OSRM](https://project-osrm.org/) and [Valhalla](https://github.com/valhalla/valhalla) (FOSSGIS servers), [Photon](https://photon.komoot.io/) | Routes, place names |
 
 ---
@@ -255,6 +277,10 @@ same interface.
 - Clear terms decide rare hazards ("aftershock", "eruption", "air raid"); text with no emergency words
   returns "other" instead of a guess; an official event code always wins.
 
+**Hazard exposure scores** (`backend/app/hazard_exposure.py`, built by `backend/scripts/build_outlook_grid.py`):
+a transparent formula from official hazard-zone overlap and elevation for every ~220 m block. It is a
+relative score from 0 to 100, not a probability.
+
 **Trip assistant** (`backend/app/assistant/`): rules + Qwen3 4B for understanding, the scoring API for
 every number, the number checker for every answer. See [feature 5](#5-trip-assistant-with-a-number-checker).
 
@@ -277,6 +303,7 @@ make docs       # dbt docs with the lineage graph at http://localhost:8080
 .venv/bin/pip install -r backend/requirements.txt
 .venv/bin/python backend/scripts/build_safe_places.py     # safe places + parking (OpenStreetMap)
 .venv/bin/python backend/scripts/build_hazard_zones.py    # official hazard zones
+.venv/bin/python backend/scripts/build_outlook_grid.py    # elevation + hazard exposure per block
 .venv/bin/uvicorn --app-dir backend app.main:app --reload # API docs at http://localhost:8000/docs
 .venv/bin/python -m pytest -q backend                     # offline tests
 ```
@@ -310,8 +337,10 @@ backend/
     routers/      the API endpoints
     geodata.py    safe places, parking lots and hazard zones in memory
     alerts_*.py   alert feeds, background refresher, survival-mode rules
+    outlook_*.py  outlook feeds, threshold rules, background refresher
+    simulation/   disaster simulator: hazard models, guidance, danger-aware routes, terrain
     hazard_*.py   hazard classifier and the shared hazard list
-  scripts/        build safe places, parking and hazard zones
+  scripts/        build safe places, parking, hazard zones and the per-block exposure grid
   ml/hazard/      classifier training code and model card
   eval/           the 1,000-trip simulation and its results
   routing/        self-hosted OSRM + Valhalla (Docker)
@@ -342,6 +371,9 @@ Interactive docs at `/docs` when the backend runs. All paths start with `/api`.
 | `GET /hazards` | Hazards and the kinds of safe place for each |
 | `GET /safe-places?bbox=` · `POST /safe-places/nearest` | Safe places on the map · the best ones for a hazard near you |
 | `GET /hazard-zones?bbox=&hazard=` | Official hazard zones as GeoJSON |
+| `POST /outlook` · `GET /outlook/areas?bbox=` · `GET /outlook/sources` | Calamities that may be coming near you · their areas · feed health |
+| `GET /hazard-grid?hazard=` · `POST /safe-areas` | Worst and safest blocks for a hazard · where to go from where you are |
+| `POST /simulate` · `GET /simulate/presets` | A simulated calamity with zones, a safe place and a route · demo scenarios |
 | `GET /health` | Status and which data files are loaded |
 
 ---

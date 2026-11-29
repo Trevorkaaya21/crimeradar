@@ -10,3 +10,5 @@ shapely>=2.1,<3
 scikit-learn>=1.7,<2
 joblib>=1.5,<2
 pytest>=9,<10
+# Build scripts only (backend/scripts/build_outlook_grid.py decodes terrain tiles); the API never imports it.
+pillow>=11

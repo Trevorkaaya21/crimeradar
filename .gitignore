@@ -34,3 +34,5 @@ backend/ml/**/output/*.joblib
 
 # Trip simulation (team member B): rebuilt on every run
 backend/eval/output/neighborhood_shift.csv
+# Disaster simulator (team member B): cached terrain tiles
+simulator_terrain_*.json

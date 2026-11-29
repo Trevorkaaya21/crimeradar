@@ -216,3 +216,114 @@ make refresh                                            # fresh crime data
 Test the same image locally first: `cd data/space-bundle && docker build -t crimeradar-space . &&
 docker run -p 7860:7860 crimeradar-space`, then open http://localhost:7860/docs. The hosted assistant
 uses the template writer (`ASSISTANT_LLM=off`): a 4B model on 2 shared CPUs is too slow for a demo.
+
+## Disaster simulator
+
+A "digital twin" demo mode: drop a test calamity on Seattle and a person somewhere near it, and the
+API says whether they are in danger, what to do, which safe place to go to and how to get there.
+**Every result is a simulation, not a real alert**, and every response says so. Code:
+`app/routers/simulate.py` (endpoint, destination choice, route scoring) and `app/simulation/`
+(hazard models, guidance text, routing, terrain, presets). No database and nothing stored.
+
+| Method | Path | What it returns |
+| --- | --- | --- |
+| POST | `/api/simulate` | Body `{"hazard", "origin": {lat, lng}, "event": {lat, lng, size?, params?}, "mode": "walk" or "drive"}`: severe and moderate zones (GeoJSON), their growth over time, grid cells hit, the person's status, action, guidance steps, destination and alternatives, a route with `avoidsDanger`, `dangerM` and a `nav` line ("Head southeast · 430 m · 6 min"), a timeline and `share.hash`. `Cache-Control: no-store` |
+| GET | `/api/simulate/presets` | Six demo scenarios (each with its request body and share hash) and per-hazard slider specs |
+
+`size` is the magnitude for an earthquake (M3 to M9.5) and a radius in meters for everything else
+(50 m to 50 km). `params`: `windDeg` (direction the wind blows from) and `windKmh` for wildfire,
+hazmat, storm, air quality and volcano; `scenario` (`cascadia` or `seattle_fault`) for a tsunami;
+`depthM` for a flood. The models are simple and explainable on purpose; each response repeats its own
+in `scenario.model`, and the endpoint's docstring lists them all.
+
+**Share links.** The page keeps the whole scenario in the URL fragment, for example
+`#h=tsunami&o=47.5868,-122.34&e=47.605,-122.375&s=15000&m=walk&sc=cascadia` (`share.hash`). Browsers
+never send a fragment to a server, so a link replays a scenario while the server stores nothing.
+Point inputs reach the API only in POST bodies, never in a URL.
+
+**Data it uses.** Safe places and official hazard zones through `app/geodata.py` (tsunami inundation
+for both scenarios, liquefaction for earthquakes, FEMA and City flood zones, lahar zones), so build
+them first (see above); without them the simulator still answers with model rings and no destination.
+Flood and tsunami also use ground elevation per grid cell (`app.scoring.riskmodel.GRID`) from AWS
+Terrain Tiles (Mapzen terrarium, Open Data on AWS, free, no key): about 24 tiles at zoom 12, sampled
+9 times per cell, cached in `data/backend/simulator_terrain_z12.json` (git-ignored, about 150 KB).
+They are fetched on the first flood or tsunami request (about 10 s), or ahead of time with
+`PYTHONPATH=backend .venv/bin/python -m app.simulation.terrain`. Offline (tests) nothing is fetched;
+without terrain those two hazards fall back to rings. Show "Terrain: Mapzen / AWS Terrain Tiles" when
+terrain is used, and the OpenStreetMap attribution in `scenario.sources` when places are shown.
+
+**Routing.** The shared `Router` (`app/scoring/routing.py`): OSRM routes and detours, plus Valhalla
+with the severe zone as `exclude_polygons` when the person starts outside it and its outline is under
+9.5 km. The candidate with the least distance inside the zones wins (meters + 25 x severe meters + 4 x
+moderate meters); a straight line, flagged as `straight_line`, when no server answers.
+
+**Privacy.** Coordinates are used for the request only: never stored or logged. Routing servers get the
+two end points and the zone outline, nothing else.
+
+## Outlook (upcoming calamities)
+
+What may be coming in the next ~72 hours, where in Seattle is worst and safest for a hazard, and
+where to go. No database: the outlook lives in memory in the API process, the exposure grid is a
+Parquet file built ahead of time.
+
+| Method | Path | What it returns |
+| --- | --- | --- |
+| POST | `/api/outlook` | Body `{"lat", "lng"}`: outlook items whose area covers or is within 25 km of the point (most serious first, with `distanceKm`), the point's grid cell and its exposure per hazard, `updatedAt`, `attribution`, `disclaimer`. `Cache-Control: no-store` |
+| GET | `/api/outlook/areas?bbox=w,s,e,n` | Current outlook areas as GeoJSON MultiPolygons (~20 m simplified), most serious last |
+| GET | `/api/outlook/sources` | Every outlook, zone and terrain source: licence, attribution, last fetch, last success, status, message, item count |
+| GET | `/api/hazard-grid?hazard=&bbox=&level=&factors=` | Exposure (0-100, high/moderate/low) of every land cell for `tsunami`, `flood`, `earthquake` or `volcano` as GeoJSON cell polygons, worst to safest, with the factors behind each score (`factors=false` for a ~200 KB response instead of ~3 MB) |
+| POST | `/api/safe-areas` | Body `{"lat", "lng", "hazard", "limit"}`: the nearest low-exposure areas for the hazard (at least 400 m apart) and the best suitable safe places that lie in low-exposure cells, ranked like `/api/safe-places/nearest`; hazards without a grid get the nearest suitable places. `Cache-Control: no-store` |
+
+Levels: `watch` (possible), `likely` (expected or forecast to cross an official threshold), `imminent`
+(official warning or already happening). Model-only forecasts (Open-Meteo) never go above `likely`.
+Earthquakes are never forecast: the only earthquake item is the USGS aftershock notice after an M5+
+quake within 150 km. Exposure scores compare cells with each other; they are not probabilities. The
+formula is in `app/hazard_exposure.py`; the per-source rules (NWS wind and heat criteria, USGS Seattle
+landslide rain thresholds, EPA PM2.5 categories, NWS flood stages) are in `app/outlook_sources.py`.
+
+**Refresh.** Starting the app starts the outlook refresher next to the alerts refresher: tsunami.gov
+every 5 minutes, NWS every 10, USGS every 15, NWPS, EONET, GDACS and SPC every 30, WPC and Open-Meteo
+every hour; a failing source backs off up to an hour and keeps its items until they expire. After each
+fetch the outlook is saved to `data/backend/outlook_snapshot.json` and loaded on the next start. With
+`CRIMERADAR_OFFLINE=1` nothing is fetched. One pass by hand:
+
+```bash
+SSL_CERT_FILE=$(.venv/bin/python -m certifi) PYTHONPATH=backend .venv/bin/python -m app.outlook_store
+```
+
+**Build the exposure grid** (after `build_hazard_zones.py` and `build_safe_places.py`; ~15 s, needs the
+network for terrain tiles, which are cached in `data/backend/terrain_cache/`):
+
+```bash
+.venv/bin/pip install -r backend/requirements.txt   # Pillow decodes the terrain tiles
+.venv/bin/python backend/scripts/build_outlook_grid.py                 # terrain + exposure
+.venv/bin/python backend/scripts/build_outlook_grid.py --skip-terrain  # rescore after new zones or places
+```
+
+| File | What |
+| --- | --- |
+| `cell_terrain.parquet` | per grid cell: median and min land elevation, 90th percentile slope, water share, inside the city limits (`app/grid_terrain.py`, readable by any feature that needs ground height) |
+| `cell_hazard_exposure.parquet` | per land cell and hazard: score, level, zone factor, elevation, in-city flag and the factors as JSON (`app/hazard_exposure.py`) |
+
+The grid is the app-wide one (`app.scoring.riskmodel.GRID`). City hazard layers stop at the city
+limits, so safe areas are only picked inside the city.
+
+### Sources, licences and attribution
+
+All free, no keys; requests send only the project User-Agent.
+
+| Source | Used for | Licence | Attribution to show |
+| --- | --- | --- | --- |
+| NASA EONET | open wildfires, volcanoes, storms, floods nearby | NASA open data | "NASA Earth Observatory Natural Event Tracker (EONET)" |
+| GDACS | international disaster alerts near the region | free public information | "Global Disaster Alert and Coordination System (GDACS)" |
+| NOAA tsunami.gov (NTWC Atom + CAP) | tsunami warnings, advisories, watches for Washington | US public domain | "NOAA / National Weather Service" |
+| NWS API (`api.weather.gov`) | watches and future or expected warnings | US public domain | "NOAA / National Weather Service" |
+| NWS National Water Prediction Service | river gauges vs official flood stages | US public domain | "NOAA / NWS National Water Prediction Service, USGS" |
+| NOAA SPC convective outlooks, WPC excessive rainfall outlooks | days 1-3 | US public domain | "NOAA Storm Prediction Center", "NOAA Weather Prediction Center" |
+| Open-Meteo forecast and air quality (CAMS) | heat, wind, landslide rain, PM2.5 | data CC BY 4.0; **the free API is for non-commercial use only** (self-host the open-source server otherwise) | "Weather data by Open-Meteo.com" with a link; air quality also credits the Copernicus Atmosphere Monitoring Service |
+| USGS earthquake catalog | aftershock notices only | US public domain | "U.S. Geological Survey" |
+| AWS Terrain Tiles (terrarium) | elevation and slope per cell | open data on AWS (USGS 3DEP, SRTM, ETOPO1 and others) | "Terrain Tiles: Mapzen, USGS 3DEP, NASA SRTM, NOAA ..." (see `sources.json`) |
+| Seattle City Council districts | city limits for the in-city flag | City of Seattle Open Data Policy | "City of Seattle Open Data" |
+
+Every outlook response carries the attribution of the sources it shows. The outlook is not an official
+warning; the app must say so (every response has `disclaimer`) and point to official alerts.

@@ -21,7 +21,8 @@ REPO = Path(__file__).resolve().parents[2]
 BUNDLE = REPO / "data" / "space-bundle"
 APP_EXPORTS = ["incidents.parquet", "analysis_window.parquet"]
 BACKEND_DATA = ["safe_places.parquet", "parking.parquet", "hazard_zones.parquet", "hazard_zone_footprints.parquet",
-                "sources.json", "cell_hazard_exposure.parquet", "cell_terrain.parquet", "alerts_snapshot.json"]
+                "sources.json", "cell_hazard_exposure.parquet", "cell_terrain.parquet", "alerts_snapshot.json",
+                "outlook_snapshot.json"]
 MODEL = REPO / "backend" / "ml" / "hazard" / "output" / "hazard_model.joblib"
 SKIP_PARTS = {"__pycache__", ".pytest_cache", "tests", "eval", "routing", "output"}
 
@@ -50,7 +51,7 @@ def build() -> Path:
         src = REPO / "data" / "backend" / name
         if src.exists():
             shutil.copy2(src, BUNDLE / "data" / "backend" / name)
-        elif name != "alerts_snapshot.json":
+        elif not name.endswith("_snapshot.json"):
             missing.append(str(src))
     if MODEL.exists():
         shutil.copy2(MODEL, BUNDLE / "data" / "models" / MODEL.name)
