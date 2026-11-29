@@ -211,7 +211,7 @@ flowchart LR
 | AI | Qwen3 4B in Ollama (local, free) with JSON-constrained output; scikit-learn classifier for alerts |
 | Routing and search | OSRM and Valhalla (FOSSGIS community servers, or self-hosted with Docker), Photon (komoot) |
 | Frontend (planned) | React, TypeScript, Tailwind CSS, MapLibre GL JS, OpenFreeMap tiles, deck.gl |
-| Hosting (free) | Backend: Hugging Face Spaces (Docker). Frontend: Vercel Hobby or Cloudflare Pages |
+| Hosting (free, no card) | Backend: Render free web service, data published daily by GitHub Actions to a GitHub Release. Frontend: Vercel Hobby or Cloudflare Pages |
 
 **The data pipeline in detail** ([docs/data-pipeline.md](docs/data-pipeline.md)):
 
@@ -227,10 +227,11 @@ flowchart LR
 **Always the latest data:**
 - The Seattle Police Department republishes its crime data once a day on data.seattle.gov (around
   16:00 UTC); there is no live feed of individual crime reports, so daily is as fresh as it gets.
-- The hosted API runs the pipeline above (ingest, dbt build with its tests, export) **inside itself
-  every day at 17:45 UTC**, and right after start-up when its data is more than a day old. Each run
-  downloads only the last 90 days (everything once a week) and is skipped when the city published
-  nothing new. If any step fails, the previous data keeps being served.
+- Every day at 18:00 UTC a GitHub Actions workflow runs the pipeline above (ingest, dbt build with
+  its tests, export) and publishes the result to the GitHub Release `data-latest`. Each run downloads
+  only the last 90 days (everything once a week). The hosted API downloads those files whenever it
+  starts and checks for newer ones every hour; if anything fails, the previous data keeps being served.
+  (A server with its own disk can instead run the pipeline itself: `CRIMERADAR_AUTO_REFRESH=1`.)
 - The risk model rebuilds itself as soon as new files appear, using every report up to 14 days before
   the city's publish date (newer days are still filling in), so routes, parking, the assistant and the
   heatmap always reflect the newest complete data. `GET /api/data/status` shows the data date, the
@@ -359,7 +360,7 @@ backend/
   ml/hazard/      classifier training code and model card
   eval/           the 1,000-trip simulation and its results
   routing/        self-hosted OSRM + Valhalla (Docker)
-  deploy/         Hugging Face Space image and upload script
+  deploy/         Render image, data publishing, full Docker image
   tests/          offline tests with synthetic data
 ```
 
