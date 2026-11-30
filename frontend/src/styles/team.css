@@ -43,6 +43,12 @@
   body.panel-expanded .server-banner { display: none; }
 }
 
+/* A 320 px screen: the Help button leaves about 150 px for the time badge, so the badge drops its icon and "Leaving 7:43 pm" fits. */
+@media (max-width: 350px) {
+  .time-badge { padding: 0 12px; }
+  .time-badge .icon { display: none; }
+}
+
 /* ---------- The time card: the foot is a row under the dial ---------- */
 /* The day choice and "Play the day" need more room than the column next to the dial has at the narrowest panel, so they sit in a row of their own. */
 .timecard { grid-template-areas: "keys keys" "dial live" "foot foot"; }
