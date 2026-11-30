@@ -106,6 +106,7 @@ The crime map and Home both start with the time card. It has four parts, and the
 - **Highlights.** A row of cards you swipe. Each card says one thing that the numbers show right now, with a small picture. A tap does something.
 - **Fold.** A title and one line that open to the details.
 - **Server note.** "Waking up the server…" (with a count of seconds), "The CrimeRadar API is not answering", or "Saved demo answers". It is a card at the bottom left of the map.
+  The saved-answers note has a close button (the header pill "Saved demo" stays). The other two notes cannot be closed: they say why nothing has loaded yet.
 - **Danger alert.** "High-score block ahead" 120 m before a high stretch, and "You are in a high-score block". Each stretch is announced once. A tip fits the way you travel.
 
 ## Motion

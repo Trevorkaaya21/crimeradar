@@ -5,9 +5,14 @@ import { useEffect, useState } from 'react';
 import { DEMO_FORCED, loadDemoIndex, useServerState } from '../api';
 import { Icon } from './ui';
 
+/** The note about saved answers can be closed (the header pill still says "Saved demo"). The choice lasts for the tab. */
+const NOTE_KEY = 'crimeradar.demoNoteClosed';
+const noteWasClosed = () => { try { return sessionStorage.getItem(NOTE_KEY) === '1'; } catch { return false; } };
+
 export function ServerBanner() {
   const { state, since } = useServerState();
   const [now, setNow] = useState(Date.now());
+  const [closed, setClosed] = useState(noteWasClosed);
   useEffect(() => {
     if (state !== 'waking' && state !== 'down') return;
     const t = window.setInterval(() => setNow(Date.now()), 1000);
@@ -18,11 +23,17 @@ export function ServerBanner() {
     if (state === 'demo') void loadDemoIndex().then((i) => setRecorded(i ? i.recordedAt.slice(0, 10) : null));
   }, [state]);
   if (state === 'demo') {
+    if (closed) return null;
+    const close = () => {
+      setClosed(true);
+      try { sessionStorage.setItem(NOTE_KEY, '1'); } catch { /* storage blocked: the note comes back on reload */ }
+    };
     return (
       <div className="server-banner is-demo" role="status" aria-live="polite">
         <Icon name="alert" className="icon-sm" />
         <span><b>Saved demo answers:</b> real answers saved from the CrimeRadar API{recorded ? ` on ${recorded}` : ''}, for the scripted demo (Pike Place to Capitol
           Hill, parking at Lumen Field, the simulator presets).{DEMO_FORCED ? ' Open the page without ?demo=1 for live data.' : ' Live data comes back when the server answers.'}</span>
+        <button type="button" className="banner-close" aria-label="Close this note" onClick={close}><Icon name="x" className="icon-sm" /></button>
       </div>
     );
   }

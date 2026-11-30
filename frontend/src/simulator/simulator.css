@@ -292,5 +292,8 @@ button, input, select { font: inherit; color: inherit; }
 .server-banner.is-down { border-color: rgba(240, 130, 100, .5); background: #3a1d17; }
 .server-banner.is-demo { border-color: rgba(233, 162, 59, .5); background: #33260f; }
 .server-banner .icon-sm { width: 16px; height: 16px; flex: none; margin-top: 2px; }
+.server-banner .banner-close { flex: none; display: grid; place-items: center; width: 28px; height: 28px; margin: -4px -6px -4px 0; border: 0; border-radius: 8px; background: transparent; color: var(--text); cursor: pointer; }
+.server-banner .banner-close:hover { background: rgba(255, 255, 255, .12); }
+.server-banner .banner-close .icon-sm { margin-top: 0; }
 .server-banner .spinner { width: 16px; height: 16px; flex: none; margin-top: 2px; border: 2.5px solid rgba(246, 236, 216, .3); border-top-color: var(--accent); border-radius: 50%; animation: sim-spin .9s linear infinite; }
 @keyframes sim-spin { to { transform: rotate(360deg); } }

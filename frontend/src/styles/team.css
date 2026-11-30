@@ -33,6 +33,11 @@
 .server-banner.is-down b { color: var(--high-ink); }
 .server-banner .icon-sm { margin-top: 1px; color: var(--honey-ink); }
 .server-banner.is-down .icon-sm { color: var(--high-ink); }
+.server-banner .banner-close {
+  flex: none; display: grid; place-items: center; width: 28px; height: 28px; margin: -4px -6px -4px 0; border: 0; border-radius: 8px;
+  background: transparent; color: var(--text-2); cursor: pointer;
+}
+.server-banner .banner-close:hover { background: var(--surface-3); color: var(--text); }
 .server-banner .spinner {
   flex: none; width: 16px; height: 16px; margin-top: 1px; border: 2.5px solid var(--border-strong); border-top-color: var(--brand); border-radius: 50%;
   animation: spin .9s linear infinite;
