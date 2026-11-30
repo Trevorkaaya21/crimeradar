@@ -30,6 +30,7 @@ logs/
 # Frontend (team member C)
 node_modules/
 dist/
+frontend/.env.local
 
 # Backend (team member B): trained models are rebuilt, never committed
 backend/ml/**/output/*.joblib
