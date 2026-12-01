@@ -217,3 +217,31 @@ describe('the natural voice', () => {
     assert.deepEqual(Array.from(level(new Float32Array([0.1, -0.3]))), Array.from(new Float32Array([0.1, -0.3])));
   });
 });
+
+describe("Juno's on-device ear", () => {
+  it('drops what Whisper writes for silence or noise, and keeps real words', async () => {
+    const { notSpeech } = await import('../src/lib/whisperEar.ts');
+    for (const t of ['', '  ', '[BLANK_AUDIO]', '(music)', '...', 'you', 'Thanks for watching!']) assert.equal(notSpeech(t), true, t);
+    for (const t of ['Yes, I had pasta.', 'Thank you.', 'no']) assert.equal(notSpeech(t), false, t);
+  });
+  it('turns 48 kHz into 16 kHz and keeps the level', async () => {
+    const { resample } = await import('../src/lib/whisperEar.ts');
+    const out = resample(new Float32Array(48000).fill(0.5), 48000);
+    assert.equal(out.length, 16000);
+    assert.ok(Math.abs(out[100] - 0.5) < 1e-6);
+  });
+});
+
+describe('the voice on phones', () => {
+  it('counts iPhones, iPads (which say they are a Mac) and Android as handheld', async () => {
+    const { handheld } = await import('../src/lib/kokoro.ts');
+    const saved = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+    const set = (n: object) => Object.defineProperty(globalThis, 'navigator', { value: n, configurable: true, writable: true });
+    try {
+      set({ userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)', maxTouchPoints: 5 }); assert.equal(handheld(), true);
+      set({ userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Safari/605.1.15', maxTouchPoints: 5 }); assert.equal(handheld(), true);
+      set({ userAgent: 'Mozilla/5.0 (Linux; Android 15; Pixel 9) Mobile', maxTouchPoints: 5 }); assert.equal(handheld(), true);
+      set({ userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Chrome/140', maxTouchPoints: 0 }); assert.equal(handheld(), false);
+    } finally { if (saved) Object.defineProperty(globalThis, 'navigator', saved); }
+  });
+});

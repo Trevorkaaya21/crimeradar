@@ -1,6 +1,6 @@
-// Speech for Juno: her voice (Kokoro, made on this device, lib/kokoro.ts) and the person's voice (the browser's
-// SpeechRecognition). Chrome and Edge send what the person says to their speech service to turn it into text.
-// CrimeRadar saves nothing. The person can always type instead.
+// Speech for Juno: her voice (Kokoro, made on this device, lib/kokoro.ts) and her ear (Whisper, on this device,
+// lib/whisperEar.ts). Neither sends anything anywhere. Only where Whisper cannot run does the ear fall back to the
+// browser's SpeechRecognition (Chrome and Edge send that speech to their maker's servers). The person can always type.
 // Juno has one voice only, the natural one. Until it is ready (the first time, while it downloads), or on a device that
 // cannot run it, she answers in writing: never in a robotic device voice.
 // A page can mute everything with `window.__junoSilent = true` (tests do this): Juno then "speaks" for a short time
@@ -18,6 +18,7 @@ export interface Recognition {
 export type RecognitionCtor = new () => Recognition;
 
 import { kokoroSpeak, kokoroStatus, kokoroSupported, loadKokoro, type KokoroSpeaking } from './kokoro.ts';
+import { listenWhisper, whisperSupported } from './whisperEar.ts';
 
 const w = (): Window & { __junoSilent?: boolean; __junoEar?: RecognitionCtor; SpeechRecognition?: RecognitionCtor; webkitSpeechRecognition?: RecognitionCtor } =>
   (typeof window === 'undefined' ? {} : window) as never;
@@ -30,7 +31,8 @@ const silent = () => {
 const ear = (): RecognitionCtor | undefined => w().__junoEar ?? (silent() ? undefined : w().SpeechRecognition || w().webkitSpeechRecognition);
 
 export const canSpeak = () => typeof window !== 'undefined' && (kokoroSupported() || silent());
-export const canListen = () => typeof window !== 'undefined' && !!ear();
+/** Juno can hear: with her own on-device ear (Whisper), or, where that cannot run, the browser's recognizer. */
+export const canListen = () => typeof window !== 'undefined' && (!!w().__junoEar || (!silent() && whisperSupported()) || !!ear());
 
 // ---------- The voice ----------
 
@@ -130,6 +132,9 @@ export function turnPause(text: string, engineSaidFinal: boolean): number {
  *   one at once, so to the person it is one long call. A hot loop of instant failures ends in `onProblem('error')`.
  */
 export function listenLive(o: LiveOptions, Inject?: RecognitionCtor): LiveEar | null {
+  // Juno's own ear (Whisper on this device) hears in every browser, and the voice stays on the device. A recognizer given
+  // by a test (or `window.__junoEar`) is used instead, and the browser's recognizer only where Whisper cannot run.
+  if (!Inject && !w().__junoEar && !silent() && whisperSupported()) return listenWhisper(o);
   const Ctor = Inject ?? ear();
   if (!Ctor) return null;
 
