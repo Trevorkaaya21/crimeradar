@@ -3,7 +3,8 @@
 
 import { afterEach, beforeEach, describe, it, mock } from 'node:test';
 import assert from 'node:assert/strict';
-import { listenLive, turnPause, type LiveEar, type Recognition } from '../src/lib/speech.ts';
+import { level } from '../src/lib/kokoro.ts';
+import { listenLive, sentences, turnPause, type LiveEar, type Recognition } from '../src/lib/speech.ts';
 
 /** A look-alike of the browser's SpeechRecognition. The test plays the part of the speech engine. */
 class FakeRec implements Recognition {
@@ -198,5 +199,21 @@ describe('listenLive', () => {
   it('returns null where the browser has no recognizer', () => {
     // No injected recognizer and no window: nothing can listen.
     assert.equal(listenLive({ onWords: () => {}, onTurn: () => {}, onProblem: () => {} }, undefined as never), null);
+  });
+});
+
+describe('the voice', () => {
+  it('splits a line into sentences', () => {
+    assert.deepEqual(sentences('I am here. Take your time! Would you like to talk?'), ['I am here.', 'Take your time!', 'Would you like to talk?']);
+    assert.deepEqual(sentences('No full stop'), ['No full stop']);
+  });
+});
+
+describe('the natural voice', () => {
+  it('keeps every clip under 90% so it never clips on the speakers', () => {
+    const loud = level(new Float32Array([0.2, -1.02, 0.5]));
+    assert.ok(Math.max(...Array.from(loud, Math.abs)) <= 0.9 + 1e-6);
+    assert.ok(Math.abs(loud[0] / loud[2] - 0.4) < 1e-6); // the shape is kept
+    assert.deepEqual(Array.from(level(new Float32Array([0.1, -0.3]))), Array.from(new Float32Array([0.1, -0.3])));
   });
 });

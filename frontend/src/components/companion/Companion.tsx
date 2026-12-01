@@ -3,6 +3,7 @@
 
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { openLayer } from '../../lib/layerStore';
+import { kokoroDownloadMb, kokoroProgress, kokoroStatus, loadKokoro, onKokoro } from '../../lib/kokoro';
 import { Icon } from '../ui';
 import JunoAvatar from './JunoAvatar';
 import type { Juno } from './useCompanion';
@@ -12,6 +13,23 @@ const clock = (ms: number) => {
   const s = Math.max(0, Math.floor(ms / 1000));
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 };
+
+/** A note about Juno's voice while it gets ready (the first time it downloads), or when this device cannot run it. */
+function VoiceStatus() {
+  const [, redraw] = useState(0);
+  useEffect(() => onKokoro(() => redraw((n) => n + 1)), []);
+  useEffect(() => { if (kokoroStatus() === 'off') void loadKokoro(); }, []);
+  const k = kokoroStatus();
+  if (k === 'loading') {
+    return (
+      <p className="hint juno-note" role="status">
+        Getting Juno's voice ready: {kokoroProgress()}% (about {kokoroDownloadMb()} MB, the first time only). Until then she answers in writing.
+      </p>
+    );
+  }
+  if (k === 'failed') return <p className="hint juno-note" role="status">Juno's voice cannot run in this browser, so she answers in writing.</p>;
+  return null;
+}
 
 /** What the line under her name says: where the call is right now. */
 function status(juno: Juno): string {
@@ -167,6 +185,7 @@ export default function Companion({ juno }: { juno: Juno }) {
         {!juno.breath && <button type="button" className="link" onClick={juno.breathe}>Breathe together</button>}
         <button type="button" className="link" onClick={juno.end}>End the talk</button>
       </div>
+      {juno.canSpeak && juno.prefs.voice && <VoiceStatus />}
       <p className="hint juno-note">
         Juno is a computer program, not a person. She cannot call anyone. In danger, call 911 or tap Help.
         {juno.canListen && ' On a call, your browser may send what you say to its speech service to turn it into words. CrimeRadar does not keep it. Juno stops listening while she talks, so headphones make the call clearer.'}

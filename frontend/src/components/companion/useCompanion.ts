@@ -9,6 +9,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { seattleClock } from '../../lib/clock';
 import { BREATHING, nudge, reply, sayBye, startChat, type CompanionState, type Mood, type Reply } from '../../lib/companion';
+import { primeAudio } from '../../lib/kokoro';
 import { canListen, canSpeak, listenLive, speak, stopSpeaking, type LiveEar, type Speaking } from '../../lib/speech';
 import type { JunoUi } from './JunoAvatar';
 
@@ -220,6 +221,7 @@ export function useCompanion({ paused, away }: { paused: boolean; away: boolean 
   };
 
   const start = () => {
+    primeAudio(); // a tap: browsers let the natural voice play from now on
     setOpen(true);
     live.current.open = true;
     if (!talk.current) begin();
@@ -246,6 +248,7 @@ export function useCompanion({ paused, away }: { paused: boolean; away: boolean 
 
   /** Start a call. A closed talk opens first: Juno says hello, then she listens. */
   const startCall = () => {
+    primeAudio();
     if (live.current.call) return;
     if (!canListen()) { setNotice(NO_EAR); return; }
     live.current.call = true;
