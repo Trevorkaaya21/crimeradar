@@ -1,7 +1,7 @@
 // Parking: public lots near a destination ranked by car break-ins and thefts during your stay, plus the walk to the door
 // (POST /api/parking). P1 to P3 pins on the map, the reason and the evidence for each, and the OpenStreetMap credit the API returns.
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { api, errorMessage, type ParkingResult } from '../../api';
 import { useApp } from '../../context';
 import { isDarkHour, leaveAtIso, nextQuarter, seattleClock } from '../../lib/clock';
@@ -32,7 +32,7 @@ export default function ParkingView({ park, setPark }: { park: ParkState; setPar
   const [retry, setRetry] = useState(0);
   const suggestions = useSuggestions();
   const set = (patch: Partial<ParkState>) => setPark((s) => ({ ...s, ...patch }));
-  const arriveAt = when.now ? 'now' : leaveAtIso(when.time);
+  const arriveAt = useMemo(() => (when.now ? 'now' : leaveAtIso(when.time)), [when.now, when.time]); // fixed when picked
   const data = phase.kind === 'ready' ? phase.data : null;
 
   useEffect(() => {

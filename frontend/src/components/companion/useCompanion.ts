@@ -119,8 +119,10 @@ export function useCompanion({ paused, away }: { paused: boolean; away: boolean 
   live.current.hold = hold;
   live.current.voice = prefs.voice;
 
+  /** A typed reply still being "thought about": kept so a screen change does not lose it. */
+  const pendingReply = useRef<Reply | null>(null);
   const later = (ms: number, fn: () => void) => { timers.current.push(window.setTimeout(fn, ms)); };
-  const clearTimers = () => { timers.current.forEach((t) => window.clearTimeout(t)); timers.current = []; };
+  const clearTimers = () => { timers.current.forEach((t) => window.clearTimeout(t)); timers.current = []; pendingReply.current = null; };
   const disarmQuiet = () => { window.clearTimeout(quiet.current); quiet.current = 0; };
   const stopVoice = () => { afterTalk.current = null; voice.current?.cancel(); voice.current = null; stopSpeaking(); };
   const pauseEar = () => { ear.current?.pause(); setInterim(''); };
@@ -241,9 +243,10 @@ export function useCompanion({ paused, away }: { paused: boolean; away: boolean 
     setNotice(null);
     setUi('thinking');
     const r = reply(talk.current, clean);
+    pendingReply.current = r;
     // On a call she answers quickly, like a person on the phone; when typing she takes a moment.
     const wait = live.current.call ? Math.min(900, 300 + r.text.length * 3) : Math.min(1500, 450 + r.text.length * 6);
-    later(wait, () => say(r, clean));
+    later(wait, () => { pendingReply.current = null; say(r, clean); });
   };
 
   /** Start a call. A closed talk opens first: Juno says hello, then she listens. */
@@ -357,7 +360,12 @@ export function useCompanion({ paused, away }: { paused: boolean; away: boolean 
 
   // A check-in prompt (or a typed talk on another screen): stop the voice and the ear. When it is over, a call listens again.
   useEffect(() => {
-    if (hold) { clearTimers(); disarmQuiet(); stopVoice(); pauseEar(); live.current.breathing = false; setBreath(null); setUi('idle'); return; }
+    if (hold) {
+      // A reply that was about to show is kept as text (it used to vanish when the screen changed while she was thinking).
+      const r = pendingReply.current;
+      pendingReply.current = null;
+      if (r) { talk.current = r.state; setMood(r.mood); setChips(r.chips); addLine('juno', r.text); }
+      clearTimers(); disarmQuiet(); stopVoice(); pauseEar(); live.current.breathing = false; setBreath(null); setUi('idle'); return; }
     if (live.current.open && live.current.call) hearNow();
     else if (live.current.open && talk.current) armQuiet();
     // eslint-disable-next-line react-hooks/exhaustive-deps

@@ -183,6 +183,19 @@ export function useWalk({ onFix }: { onFix: (p: LatLng & { accuracyM?: number; p
     return () => navigator.geolocation.clearWatch(id);
   }, [running, practice, send]);
 
+  // A walk restored after a reload: browsers only allow sound after a tap, so the first tap or key press anywhere
+  // unlocks the check-in chime and the alarm (they were silent until the person started a new walk).
+  useEffect(() => {
+    if (!running) return;
+    const unlock = () => { alarm.prime(); };
+    window.addEventListener('pointerdown', unlock, { once: true, capture: true });
+    window.addEventListener('keydown', unlock, { once: true, capture: true });
+    return () => {
+      window.removeEventListener('pointerdown', unlock, { capture: true });
+      window.removeEventListener('keydown', unlock, { capture: true });
+    };
+  }, [running, alarm]);
+
   // Keep the screen on during a walk, so the check-in prompt and the sound are not missed.
   useEffect(() => {
     if (!running) return;

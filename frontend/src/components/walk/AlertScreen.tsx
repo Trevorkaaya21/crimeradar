@@ -1,6 +1,7 @@
 // The alert screen. In a practice walk it shows what the full version would do, step by step.
 // In a real walk it makes noise and shows big buttons, because a web page cannot text or call by itself.
 
+import { useEffect, useRef } from 'react';
 import type { Walk } from '../../hooks/useWalk';
 import { Floating, Icon } from '../ui';
 import { PersonLinks } from './WalkView';
@@ -8,8 +9,12 @@ import { PersonLinks } from './WalkView';
 export default function AlertScreen({ walk }: { walk: Walk }) {
   const { state, practice, people, steps, texts, alarmOn } = walk;
   const a = state.alert;
+  const shown = state.phase === 'alerting' && !!a && !a.silent;
+  // Focus moves to "Call 911" when the screen opens: it is a modal dialog, and focus used to stay behind it.
+  const call = useRef<HTMLAnchorElement>(null);
+  useEffect(() => { if (shown) call.current?.focus(); }, [shown, a?.id]);
   // A silent alert (secret help word) never shows this screen.
-  if (state.phase !== 'alerting' || !a || a.silent) return null;
+  if (!shown || !a) return null;
 
   const why = a.cause === 'sos' ? 'You pressed the help button.'
     : a.why === 'stopped' ? 'You stopped moving and did not answer.'
@@ -34,7 +39,7 @@ export default function AlertScreen({ walk }: { walk: Walk }) {
             </>
           ) : (
             <>
-              <a className="btn btn-danger btn-block ez-big" href="tel:911"><Icon name="phone" />Call 911</a>
+              <a ref={call} className="btn btn-danger btn-block ez-big" href="tel:911"><Icon name="phone" />Call 911</a>
               {people.length > 0 ? (
                 <>
                   <p className="ez-note">Your phone cannot send these by itself yet. Tap each button to tell your people:</p>

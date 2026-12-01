@@ -56,7 +56,12 @@ export default function SurvivalView({ hazard, hazardLabel, alert, otherAlerts, 
   // High ground nearby beats a shelter far away (tsunami, flood): take a safer area when it is under half the walk.
   const nearArea = areas[0] && (!targets[0] || areas[0].distanceM < targets[0].distanceM * 0.5) ? areas[0] : null;
   const target = choice ?? nearArea ?? targets[0] ?? null;
-  const start = rerouteFrom ?? location;
+  // Plan from where the person was when the place was chosen (or from a re-route), not from every new fix: each fix
+  // used to fetch the route again, redraw it and re-fit the map, so the map could not be moved.
+  const [anchor, setAnchor] = useState<LatLng | null>(null);
+  useEffect(() => { if (!anchor && location) setAnchor(location); }, [anchor, location]);
+  useEffect(() => { setAnchor(null); }, [target?.id]);
+  const start = rerouteFrom ?? anchor ?? location;
   const key = target && start ? `${start.lat.toFixed(5)},${start.lng.toFixed(5)}>${target.id}` : null;
 
   // Fetch the walking route as soon as there is a place: the map shows the way without a click.
@@ -75,10 +80,10 @@ export default function SurvivalView({ hazard, hazardLabel, alert, otherAlerts, 
   // Map: night palette for contrast, no crime layers, the danger area, safer areas and the bold route.
   useEffect(() => {
     ctrl.setDark(true);
-    ctrl.setRiskMode('none');
+    ctrl.setRiskMode('none', { noAmbient: true });
     ctrl.setRisk(null);
     ctrl.closePopup();
-    return () => { ctrl.clearRoutes(); ctrl.setEndpoints(null, null); ctrl.setDangerArea(null); ctrl.setSafeAreas([]); ctrl.setHazardZones(null); };
+    return () => { ctrl.setRiskMode('none'); ctrl.clearRoutes(); ctrl.setEndpoints(null, null); ctrl.setDangerArea(null); ctrl.setSafeAreas([]); ctrl.setHazardZones(null); };
   }, [ctrl]);
 
   useEffect(() => {

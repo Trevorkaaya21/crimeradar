@@ -8,6 +8,7 @@ import { isDarkHour, seattleClock } from '../lib/clock';
 import { fetchWithTimeout } from '../lib/format';
 import { MapController, supportsWebGL } from '../lib/map/controller';
 import { STYLE_URL } from '../lib/map/style';
+import { STYLE_FRESH_MS, saveStyle, savedStyle } from '../lib/map/bootCache';
 
 export interface Booted { ctrl: MapController; landmarks: Landmark[] }
 
@@ -26,10 +27,16 @@ export function useMapBoot(container: RefObject<HTMLDivElement | null>) {
     let ctrl: MapController | null = null;
     setError(null);
     (async () => {
-      const styleReq = fetchWithTimeout(STYLE_URL, { signal: abort.signal }, 15000).then((r) => {
+      const fetchStyle = () => fetchWithTimeout(STYLE_URL, { signal: abort.signal }, 15000).then((r) => {
         if (!r.ok) throw new Error(`map style HTTP ${r.status}`);
         return r.json() as Promise<StyleSpecification>;
-      });
+      }).then((s) => { saveStyle(s); return s; });
+      // The style from the last visit starts the map at once; a fresh copy is fetched in the background for next time.
+      // An old saved style is used only when the style server cannot be reached.
+      const saved = savedStyle();
+      const styleReq: Promise<StyleSpecification> = saved && Date.now() - saved.savedAt < STYLE_FRESH_MS
+        ? (fetchStyle().catch(() => undefined), Promise.resolve(saved.style))
+        : fetchStyle().catch((e) => { if (saved) return saved.style; throw e; });
       const landmarksReq = fetch(`${import.meta.env.BASE_URL}landmarks.json`, { signal: abort.signal })
         .then((r) => (r.ok ? r.json() as Promise<{ places?: Landmark[] }> : { places: [] }))
         .then((d) => d.places ?? [])
