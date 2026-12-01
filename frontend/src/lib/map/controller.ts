@@ -10,6 +10,9 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 import type { BBox } from '../../api';
 import { isPhone, reducedMotion } from '../format';
+
+/** A touch screen (phones and tablets, an iPad included): lighter map effects. */
+const coarsePointer = () => window.matchMedia('(pointer: coarse)').matches;
 import { circleRing, type LatLng, type Pt } from '../geo';
 import { labelPoints, pillOffsets } from './labels';
 import {
@@ -367,7 +370,8 @@ export class MapController {
     this.is3D = on;
     this.whenReady(() => {
       this.applyBuildings();
-      this.map.setTerrain(on && !this.terrainFailed ? { source: TERRAIN_SOURCE, exaggeration: isPhone() ? 1 : 1.3 } : null);
+      // Terrain (hills in 3D) only on a computer: on phones it costs every frame and Seattle's hills read fine flat.
+      this.map.setTerrain(on && !this.terrainFailed && !isPhone() && !coarsePointer() ? { source: TERRAIN_SOURCE, exaggeration: 1.3 } : null);
       if (animate) this.map.easeTo({ pitch: on ? 58 : 0, bearing: on ? -20 : 0, duration: reducedMotion() ? 0 : 1600 });
     });
   }
@@ -540,7 +544,9 @@ export class MapController {
   /** A white dash runs along the selected route, in the direction of travel. */
   private startFlow() {
     this.stopFlow();
-    if (reducedMotion()) return;
+    // Phones: no moving dashes. Changing the dash pattern ~18 times a second redraws the whole map (3D buildings
+    // included) without pause, and scrolling the panel over it stutters. The route stays drawn, still.
+    if (reducedMotion() || isPhone() || coarsePointer()) return;
     let step = -1;
     const tick = (now: number) => {
       const next = Math.floor(now / 55) % FLOW_DASHES.length;
@@ -624,6 +630,69 @@ export class MapController {
     this.panning = true;
     this.map.once('moveend', () => { this.panning = false; });
     this.map.easeTo({ center: [pos[1], pos[0]], zoom: zoom ?? Math.max(this.map.getZoom(), 16), offset: this.offset(sheetFraction), duration: reducedMotion() ? 0 : 700 });
+  }
+
+  // ---------- turn-by-turn navigation camera ----------
+  //
+  // Like Apple Maps while you navigate: the camera sits close behind the traveler, tilted, turned so the way ahead is up,
+  // with the traveler low on the screen (the next streets in view above). Dragging, rotating or zooming the map stops
+  // following; recenter() starts it again.
+  private navOn = false;
+  private navFollowing = true;
+  private navBearing = 0;
+  private navZoom = 17.8;
+  private onNavFollow: ((following: boolean) => void) | null = null;
+  private navStop: (() => void) | null = null;
+
+  startNav(onFollowChange: (following: boolean) => void, zoom = 17.8) {
+    this.stopNav(false);
+    this.navOn = true; this.navFollowing = true; this.navZoom = zoom; this.onNavFollow = onFollowChange;
+    this.navBearing = this.map.getBearing();
+    const leave = (e: { originalEvent?: unknown }) => {
+      if (!e.originalEvent || !this.navFollowing) return; // only the person's own gestures
+      this.navFollowing = false;
+      this.onNavFollow?.(false);
+    };
+    const events = ['dragstart', 'rotatestart', 'pitchstart', 'zoomstart'] as const;
+    events.forEach((ev) => this.map.on(ev, leave));
+    this.navStop = () => events.forEach((ev) => this.map.off(ev, leave));
+  }
+
+  stopNav(level = true) {
+    this.navStop?.(); this.navStop = null;
+    const was = this.navOn;
+    this.navOn = false; this.onNavFollow = null;
+    // Leaving navigation: back to a normal view (level, north up, zoomed out to see the area).
+    if (was && level) this.map.easeTo({ pitch: this.is3D ? 40 : 0, bearing: 0, zoom: Math.min(this.map.getZoom(), 15), padding: { top: 0, bottom: 0, left: 0, right: 0 }, duration: reducedMotion() ? 0 : 900 });
+  }
+
+  /** Follow the traveler again after the person moved the map. */
+  recenter() {
+    if (!this.navOn) return;
+    this.navFollowing = true;
+    this.onNavFollow?.(true);
+  }
+
+  private navPadding() {
+    const H = window.innerHeight;
+    // Phones: room for the turn banner on top and the trip card at the bottom; the traveler sits about 70% down.
+    return isPhone()
+      ? { top: Math.round(H * 0.42), bottom: 150, left: 20, right: 20 }
+      : { top: Math.round(H * 0.4), bottom: 80, left: 470, right: 80 };
+  }
+
+  /**
+   * Move the navigation camera to the traveler, facing `heading`. `smooth` (live GPS): a short ease between fixes.
+   * Otherwise (a simulated trip, every frame): a direct move, with the turn of the camera eased so it never spins.
+   */
+  navCamera(pos: Pt, heading: number, smooth: boolean) {
+    if (!this.navOn || !this.navFollowing || !this.loaded) return;
+    let diff = ((heading - this.navBearing + 540) % 360) - 180; // the short way round
+    if (!smooth) diff *= 0.08;
+    this.navBearing = (this.navBearing + diff + 360) % 360;
+    const cam = { center: [pos[1], pos[0]] as [number, number], bearing: this.navBearing, pitch: 58, zoom: this.navZoom, padding: this.navPadding() };
+    if (smooth && !reducedMotion()) this.map.easeTo({ ...cam, duration: 900, easing: (t) => t });
+    else this.map.jumpTo(cam);
   }
 
   /** Keep a moving point (the traveler) in the visible part of the map. One pan at a time. */

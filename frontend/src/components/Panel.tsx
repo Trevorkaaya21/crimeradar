@@ -48,8 +48,10 @@ export default function Panel({ view, onHome, alerts, onAlerts, children }: Prop
   // open at half height, so the map stays in view.
   const open = view === 'walk';
   const panel = useRef<HTMLElement>(null);
-  const { phone, size, setSize, toggle, handleProps } = useSheet(panel, open ? 'full' : 'peek');
-  useEffect(() => { setSize(open ? 'full' : 'peek'); }, [open, setSize]);
+  // A trip starts small: the map leads (like navigating in Apple Maps), with the trip card at the bottom.
+  const startSize = open ? 'full' : view === 'trip' ? 'min' : 'peek';
+  const { phone, size, setSize, toggle, handleProps } = useSheet(panel, startSize);
+  useEffect(() => { setSize(startSize); }, [startSize, setSize]);
   const expanded = phone ? size === 'full' : open;
   // The time bar on the map steps aside while the sheet covers the map (see controls.css).
   useEffect(() => {

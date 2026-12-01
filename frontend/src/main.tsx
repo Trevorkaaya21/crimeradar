@@ -14,6 +14,7 @@ import './styles/dial.css';
 import './styles/companion.css';
 import './styles/team.css';
 import './styles/sheet.css';
+import './styles/navigation.css';
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

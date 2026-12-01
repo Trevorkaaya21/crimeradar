@@ -1,4 +1,4 @@
-// The map's look: CrimeRadar's daylight and midnight palettes over the OpenFreeMap "positron" vector
+// The map's look: day and night palettes in the manner of Apple Maps over the OpenFreeMap "positron" vector
 // style (free, no API key), AWS terrain, hillshade and 3D buildings, plus every data layer CrimeRadar draws
 // (block risk from the API, routes, alerts, hazards, safe places), inserted before the basemap labels.
 
@@ -22,21 +22,23 @@ export const SAT_SOURCE = 'cr-satellite';
 export const SAT_LAYER = 'cr-satellite';
 
 export const PALETTE = {
-  // Day: warm paper. Cream land, sage parks, soft teal water, cream streets, sand-coloured 3D buildings.
+  // Day, in the manner of Apple Maps: light warm-gray land, soft green parks, sky-blue water, white streets with a faint
+  // casing, yellow highways, light gray buildings and quiet gray labels.
   day: {
-    land: '#efe8d8', landuse: '#e9e1cf', park: '#cddcb4', water: '#a9cfd2', waterText: '#1f464e',
-    building: '#e3d8c3', building3d: '#d9c9ae',
-    minor: '#fffdf7', major: '#fffdf7', casing: '#dccfb6', motorway: '#f6d98a', motorwayCasing: '#d9ae4a',
-    rail: '#cfc4af', boundary: '#c4b79d', text: '#4a3f33', halo: '#fffaf0',
-    sky: '#dfe9ea', horizon: '#f6efe0', fog: '#efe8d8', shadow: '#6b5a45', highlight: '#fffaf0', routeCasing: '#ffffff',
+    land: '#f4f3ef', landuse: '#ecebe6', park: '#cfe8bf', water: '#a8d5f7', waterText: '#244f78',
+    building: '#e4e2dd', building3d: '#dddbd5',
+    minor: '#ffffff', major: '#ffffff', casing: '#dcd9d2', motorway: '#fcd26a', motorwayCasing: '#e8b13b',
+    rail: '#d3d0c9', boundary: '#c9c5be', text: '#4a4a50', halo: '#ffffff',
+    sky: '#cde4f7', horizon: '#f1f4f7', fog: '#eef1f4', shadow: '#5f6368', highlight: '#ffffff', routeCasing: '#ffffff',
   },
-  // Night: warm dusk, not a dark theme. Umber land, olive parks, deep teal water, honey highways, a warm glow at the horizon.
+  // Night, in the manner of Apple Maps' dark mode: deep blue-gray land, dark navy water, dim green parks, gray streets,
+  // muted gold highways and light gray labels.
   night: {
-    land: '#403830', landuse: '#453d34', park: '#3f4a38', water: '#2c4a50', waterText: '#a9d0d3',
-    building: '#4d443a', building3d: '#8a7b68',
-    minor: '#5a4f43', major: '#75685a', casing: '#2f2923', motorway: '#c9a45c', motorwayCasing: '#4a3e2c',
-    rail: '#54493e', boundary: '#6f6253', text: '#efe3cd', halo: '#2e2823',
-    sky: '#2a2420', horizon: '#5c4a3a', fog: '#3a322b', shadow: '#1d1814', highlight: '#6f5f4d', routeCasing: '#ffffff',
+    land: '#22262c', landuse: '#262a31', park: '#203328', water: '#152a40', waterText: '#8fb7dd',
+    building: '#2c3037', building3d: '#3b4048',
+    minor: '#3b4049', major: '#4a505a', casing: '#1b1e23', motorway: '#8f7440', motorwayCasing: '#2a2418',
+    rail: '#3a3e45', boundary: '#4d525a', text: '#d6d9de', halo: '#1a1d21',
+    sky: '#121822', horizon: '#2a3240', fog: '#20252c', shadow: '#000000', highlight: '#3a404a', routeCasing: '#ffffff',
   },
   // Satellite view: the imagery shows through, so land, water and flat buildings are clear. Roads are thin, faint
   // white lines (so the pictures and the buildings lead), labels stay on top (white with a dark halo), and the

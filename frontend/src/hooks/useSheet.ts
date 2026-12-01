@@ -1,4 +1,4 @@
-// The panel on a phone is a bottom sheet you drag: swipe up and it goes full screen, swipe down and it collapses to a
+// The panel on a phone is a bottom sheet you drag (like the card in Apple Maps): swipe up and it goes full screen, swipe down and it collapses to a
 // strip so the map shows. It snaps to three sizes: a strip (the handle and the brand), half the screen, and full.
 // The whole sheet scrolls as one (the brand, the alert and the title scroll away), so almost all of it is room for the
 // screen. Swiping the content up grows the sheet first; once it is full the content scrolls. Swiping down at the top of
@@ -173,11 +173,14 @@ export function useSheet(sheetRef: RefObject<HTMLElement | null>, initial: Sheet
         const shrinking = dy > 0 && sheet.scrollTop <= 0;
         if (growing || shrinking) { mode = 'sheet'; begin(y0); } else { mode = 'scroll'; return; }
       }
-      if (mode === 'sheet') { e.preventDefault(); move(t.clientY); }
+      if (mode === 'sheet') move(t.clientY);
     };
     const onEnd = () => { if (mode === 'sheet') end(); mode = 'scroll'; };
+    // Passive listeners: the browser never waits for this code before it scrolls, so scrolling stays smooth. Below full
+    // size the sheet does not scroll (sheet.css), so a vertical swipe only moves the sheet; when full, it scrolls natively
+    // and a pull down at the top shrinks it.
     sheet.addEventListener('touchstart', onStart, { passive: true });
-    sheet.addEventListener('touchmove', onMove, { passive: false });
+    sheet.addEventListener('touchmove', onMove, { passive: true });
     sheet.addEventListener('touchend', onEnd);
     sheet.addEventListener('touchcancel', onEnd);
     return () => {
