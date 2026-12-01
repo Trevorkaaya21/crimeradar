@@ -15,6 +15,8 @@ export interface Recognition {
 }
 export type RecognitionCtor = new () => Recognition;
 
+import { kokoroSpeak, kokoroStatus, loadKokoro, naturalWanted, type KokoroSpeaking } from './kokoro.ts';
+
 const w = (): Window & { __junoSilent?: boolean; __junoEar?: RecognitionCtor; SpeechRecognition?: RecognitionCtor; webkitSpeechRecognition?: RecognitionCtor } =>
   (typeof window === 'undefined' ? {} : window) as never;
 
@@ -123,11 +125,34 @@ export function speak(text: string, o: { onStart?: () => void; onEnd: () => void
     const t = window.setTimeout(finish, Math.min(5200, 500 + text.length * 38));
     return { cancel: () => { window.clearTimeout(t); over = true; } };
   }
+  stopSpeaking();
+  const parts = sentences(text);
+  // The natural voice (Kokoro) when it is wanted and ready; it starts loading the first time it is wanted.
+  if (naturalWanted()) {
+    if (kokoroStatus() === 'ready') {
+      let fallback: Speaking | null = null;
+      const k = kokoroSpeak(parts, {
+        onStart: () => o.onStart?.(),
+        onEnd: finish,
+        onFail: (rest) => { if (!over) fallback = deviceSpeak(rest, { onStart: o.onStart, onWord: o.onWord, onEnd: finish }); },
+      });
+      current = k;
+      return { cancel: () => { over = true; k.cancel(); fallback?.cancel(); } };
+    }
+    if (kokoroStatus() === 'off') void loadKokoro();
+  }
+  const d = deviceSpeak(parts, { onStart: o.onStart, onWord: o.onWord, onEnd: finish });
+  return { cancel: () => { over = true; d.cancel(); } };
+}
+
+/** The device's own voice, one sentence at a time. */
+function deviceSpeak(parts: string[], o: { onStart?: () => void; onEnd: () => void; onWord?: () => void }): Speaking {
+  let over = false;
+  const finish = () => { if (!over) { over = true; o.onEnd(); } };
   const synth = window.speechSynthesis;
   synth.cancel();
   const voice = pickVoice();
   const natural = !!voice && voiceScore(voice) >= NATURAL;
-  const parts = sentences(text);
   let started = false;
   parts.forEach((part, i) => {
     const u = new SpeechSynthesisUtterance(part);
@@ -147,7 +172,12 @@ export function speak(text: string, o: { onStart?: () => void; onEnd: () => void
   return { cancel: () => { over = true; synth.cancel(); } };
 }
 
+/** The Kokoro line playing now, so stopSpeaking() can stop it too. */
+let current: KokoroSpeaking | null = null;
+
 export function stopSpeaking() {
+  current?.cancel();
+  current = null;
   if (typeof window !== 'undefined' && 'speechSynthesis' in window) window.speechSynthesis.cancel();
 }
 

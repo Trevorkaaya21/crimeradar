@@ -78,6 +78,11 @@ The team principles are in the [root README](../README.md#principles-and-honest-
   Some browsers (Chrome, for example) process speech on the servers of their maker.
 - **Third parties the browser calls directly:** OpenFreeMap and AWS Terrain Tiles (map pictures), Photon and Nominatim (the names you type in a search box,
   with a bias to downtown Seattle, never your location), and the OSRM service of FOSSGIS (the walk to a safe place in a hazard).
+- **Juno's voice.** On a laptop or desktop, Juno speaks with Kokoro-82M (Apache-2.0), a natural voice made on your own device with kokoro-js.
+  No text leaves the device. The model is downloaded once from Hugging Face the first time Juno talks (326 MB with a graphics chip,
+  92 MB without), then kept in the browser's cache. Until then, on phones, and where the device is too slow, Juno uses the device's
+  own voice: the most natural one it has (Apple Premium and Enhanced, Edge Natural and Google voices rank first). The voice menu under
+  the chat switches between them.
 
 ## Folder map
 
@@ -110,6 +115,7 @@ frontend/
 ## Credits
 
 Type: Fraunces and Atkinson Hyperlegible Next, from Fontsource (SIL Open Font License 1.1).
+Voice: Kokoro-82M by hexgrad (Apache-2.0), run with kokoro-js and Transformers.js (Apache-2.0).
 Map: MapLibre GL JS (BSD-3-Clause), OpenFreeMap, OpenMapTiles, OpenStreetMap contributors (ODbL), terrain from Mapzen and AWS Terrain Tiles.
 Crime reports: Seattle Police Department open data (through the API).
 The API client, the saved answers and the simulator page came from Raj Ranjit Yadav's demo UI.
