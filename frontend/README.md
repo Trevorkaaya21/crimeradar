@@ -1,5 +1,8 @@
 # CrimeRadar frontend
 
+**Live:** https://rajryadav4.github.io/crimeradar-demo/ (GitHub Pages, free; installable, see below) · saved answers: add `?demo=1`.
+To update it: `npx vite build --base=/crimeradar-demo/`, then copy `dist/` into the `rajryadav4/crimeradar-demo` repository and push.
+
 The CrimeRadar app: a map of Seattle with a panel on the left. It runs on the CrimeRadar API in `backend/`.
 You choose a time and a lens, and the map shows the risk of each block. You plan a trip, find parking or ask a question in plain words.
 Every answer comes from the API. The app computes no scores of its own.
