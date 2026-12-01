@@ -55,8 +55,10 @@ export function errorMessage(e: unknown, what: string): string {
 }
 
 const sleep = (ms: number, signal?: AbortSignal) => new Promise<void>((resolve, reject) => {
-  const t = window.setTimeout(resolve, ms);
-  signal?.addEventListener('abort', () => { window.clearTimeout(t); reject(signal.reason ?? new DOMException('Aborted', 'AbortError')); }, { once: true });
+  // The abort listener is removed when the wait ends (it was left on the signal after every retry).
+  const onAbort = () => { window.clearTimeout(t); reject(signal?.reason ?? new DOMException('Aborted', 'AbortError')); };
+  const t = window.setTimeout(() => { signal?.removeEventListener('abort', onAbort); resolve(); }, ms);
+  signal?.addEventListener('abort', onAbort, { once: true });
 });
 
 /** The backend's `detail` in plain words: a string is safe to show; a validation list is summarised. */
@@ -284,7 +286,7 @@ export interface TripPlan {
 }
 
 export interface TimelinePoint { leaveAt: string; label: string; exposure: number | null; score: number | null; level: RouteLevel | null }
-export interface Timeline { lens: Lens; routes: { index: number; minutes: number; points: TimelinePoint[] }[] }
+export interface Timeline { lens: Lens; recommendedId?: string | null; routes: { id?: string; index: number; minutes: number; points: TimelinePoint[] }[] }
 
 // ---------------------------------------------------------------- parking
 

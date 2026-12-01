@@ -6,6 +6,9 @@ data/exports/app/*.parquet  - for the backend (team member B)
 
 from __future__ import annotations
 
+import os
+from pathlib import Path
+
 import duckdb
 
 from . import config
@@ -40,11 +43,24 @@ def run(log=print) -> None:
     tableau_dir.mkdir(parents=True, exist_ok=True)
     app_dir.mkdir(parents=True, exist_ok=True)
 
-    with duckdb.connect(str(warehouse), read_only=True) as con:
-        for name, query in TABLES.items():
-            csv_path, parquet_path = tableau_dir / f"{name}.csv", app_dir / f"{name}.parquet"
-            con.execute(f"copy ({query}) to '{csv_path}' (header, delimiter ',')")
-            con.execute(f"copy ({query}) to '{parquet_path}' (format parquet)")
-            rows = con.execute(f"select count(*) from ({query})").fetchone()[0]
-            log(f"  {name}: {rows:,} rows")
+    # Every file is written under a temporary name first, and swapped in only when all of them are done. The API reads
+    # these files while it runs: writing in place let it load a half-written file, and a failure halfway left files
+    # from two different days side by side.
+    done: list[tuple[Path, Path]] = []
+    try:
+        with duckdb.connect(str(warehouse), read_only=True) as con:
+            for name, query in TABLES.items():
+                csv_path, parquet_path = tableau_dir / f"{name}.csv", app_dir / f"{name}.parquet"
+                csv_tmp, parquet_tmp = csv_path.with_suffix(".csv.tmp"), parquet_path.with_suffix(".parquet.tmp")
+                con.execute(f"copy ({query}) to '{csv_tmp}' (header, delimiter ',')")
+                con.execute(f"copy ({query}) to '{parquet_tmp}' (format parquet)")
+                done += [(csv_tmp, csv_path), (parquet_tmp, parquet_path)]
+                rows = con.execute(f"select count(*) from ({query})").fetchone()[0]
+                log(f"  {name}: {rows:,} rows")
+    except Exception:
+        for tmp, _ in done:
+            tmp.unlink(missing_ok=True)
+        raise
+    for tmp, final in done:
+        os.replace(tmp, final)
     log(f"Wrote CSVs to {tableau_dir} and Parquet files to {app_dir}")

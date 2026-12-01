@@ -160,9 +160,12 @@ export function listenWhisper(o: LiveOptions): LiveEar {
         fail(name === 'NotAllowedError' || name === 'SecurityError' ? 'denied' : 'error');
         return;
       }
+      // Hung up while the browser asked for the microphone: let it go at once.
+      if (dead) { stream.getTracks().forEach((t) => t.stop()); stream = null; opening = null; return; }
       const Ctor = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
       ctx = new Ctor();
       if (ctx.state === 'suspended') await ctx.resume().catch(() => undefined);
+      if (dead || !stream) { close(); return; }
       source = ctx.createMediaStreamSource(stream);
       node = ctx.createScriptProcessor(4096, 1, 1);
       node.onaudioprocess = onAudio;

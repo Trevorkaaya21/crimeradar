@@ -10,7 +10,7 @@ export type SavedKind = 'home' | 'work' | 'saved';
 export interface SavedPlace { id: string; kind: SavedKind; label: string; address: string; lat: number; lng: number }
 export interface TripRecord {
   id: string; fromLabel: string; toLabel: string; toLat: number; toLng: number; mode: Mode;
-  departAt: string; distanceMeters: number; durationSeconds: number; riskScore: number; riskLevel: Level;
+  departAt: string; distanceMeters: number; durationSeconds: number; riskScore: number | null; riskLevel: Level | 'unknown';
   choice: string; createdAt: string;
 }
 

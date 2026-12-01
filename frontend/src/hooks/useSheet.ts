@@ -124,7 +124,7 @@ export function useSheet(sheetRef: RefObject<HTMLElement | null>, initial: Sheet
     drag.current = null;
     if (!d || !sheet) return;
     sheet.classList.remove('is-dragging');
-    if (Math.abs(d.lastY - d.startY) <= TAP_SLOP) return;
+    if (Math.abs(d.lastY - d.startY) <= TAP_SLOP) { apply(sizeRef.current); return; } // a tiny drag: back to the size
     justDragged.current = true;
     window.setTimeout(() => { justDragged.current = false; }, 50);
     const next = snapFor(sheet.getBoundingClientRect().height, d.v);

@@ -11,15 +11,27 @@ const TERRAIN_TILES = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{
 const TERRAIN_ATTRIBUTION = 'Terrain: Mapzen / AWS Terrain Tiles (Open Data on AWS)';
 export const TERRAIN_SOURCE = 'terrain-dem';
 
-// Satellite pictures are OFF by default: CrimeRadar uses free and open data only, and aerial pictures usually come with
-// a provider's terms. To turn the satellite view on, set VITE_SATELLITE_TILES (a {z}/{x}/{y} tile URL you may use) and
-// VITE_SATELLITE_ATTRIBUTION. With no tile URL the Satellite choice is hidden.
+// Satellite pictures: by default the USGS National Map imagery (orthoimagery of the United States from the US
+// government: public domain, free, no key, open to any site). It is sharp to zoom 16 and stretched above that. Set
+// VITE_SATELLITE_TILES (a {z}/{y}/{x} or {z}/{x}/{y} tile URL you may use) and VITE_SATELLITE_ATTRIBUTION to use
+// another source, or VITE_SATELLITE_TILES=off to hide the Satellite choice.
 const env = import.meta.env as Record<string, string | undefined>;
-export const SAT_TILES = env.VITE_SATELLITE_TILES || '';
-export const SAT_ATTRIBUTION = env.VITE_SATELLITE_ATTRIBUTION || '';
+const USGS_TILES = 'https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/tile/{z}/{y}/{x}';
+const USGS_ATTRIBUTION = 'Imagery: <a href="https://www.usgs.gov/programs/national-geospatial-program/national-map" target="_blank" rel="noopener">USGS The National Map</a> (public domain)';
+const chosenTiles = env.VITE_SATELLITE_TILES === 'off' ? '' : env.VITE_SATELLITE_TILES || USGS_TILES;
+export const SAT_TILES = chosenTiles;
+export const SAT_ATTRIBUTION = env.VITE_SATELLITE_TILES && env.VITE_SATELLITE_TILES !== 'off' ? env.VITE_SATELLITE_ATTRIBUTION || '' : USGS_ATTRIBUTION;
+/** The deepest zoom the pictures have; the map stretches them past it. */
+const SAT_MAXZOOM = env.VITE_SATELLITE_TILES ? 19 : 16;
 export const SATELLITE_AVAILABLE = SAT_TILES.length > 0;
 export const SAT_SOURCE = 'cr-satellite';
 export const SAT_LAYER = 'cr-satellite';
+/** Close up (zoom 16 and in), sharper pictures: USDA NAIP aerial photos (30-60 cm a pixel, public domain), cut to
+ *  each tile by the USGS image service. Only with the default imagery. */
+export const SAT_HD_SOURCE = 'cr-satellite-hd';
+export const SAT_HD_LAYER = 'cr-satellite-hd';
+export const SAT_HD = !env.VITE_SATELLITE_TILES;
+const NAIP_TILES = 'https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPImagery/ImageServer/exportImage?bbox={bbox-epsg-3857}&bboxSR=3857&imageSR=3857&size=256,256&format=jpg&f=image';
 
 export const PALETTE = {
   // Day, in the manner of Apple Maps: light warm-gray land, soft green parks, sky-blue water, white streets with a faint
@@ -148,12 +160,19 @@ export function prepareStyle(styleJson: StyleSpecification, dark: boolean): Styl
   // The satellite picture sits just above the background, under every road, fill and label. It starts
   // hidden: MapLibre does not fetch tiles for a source whose layers are all hidden.
   if (SATELLITE_AVAILABLE) {
-    style.sources[SAT_SOURCE] = { type: 'raster', tiles: [SAT_TILES], tileSize: 256, maxzoom: 19, attribution: SAT_ATTRIBUTION };
+    style.sources[SAT_SOURCE] = { type: 'raster', tiles: [SAT_TILES], tileSize: 256, maxzoom: SAT_MAXZOOM, attribution: SAT_ATTRIBUTION };
     const bgAt = style.layers.findIndex((l) => l.type === 'background');
     style.layers.splice(bgAt + 1, 0, {
       id: SAT_LAYER, type: 'raster', source: SAT_SOURCE, layout: { visibility: 'none' },
       paint: { 'raster-fade-duration': 250, 'raster-saturation': 0.08, 'raster-brightness-max': dark ? SAT_NIGHT_BRIGHTNESS : 1 },
     });
+    if (SAT_HD) {
+      style.sources[SAT_HD_SOURCE] = { type: 'raster', tiles: [NAIP_TILES], tileSize: 256, minzoom: 15, maxzoom: 19, attribution: 'Close-up imagery: USDA NAIP via USGS (public domain)' };
+      style.layers.splice(bgAt + 2, 0, {
+        id: SAT_HD_LAYER, type: 'raster', source: SAT_HD_SOURCE, minzoom: 15.5, layout: { visibility: 'none' },
+        paint: { 'raster-fade-duration': 300, 'raster-saturation': 0.08, 'raster-brightness-max': dark ? SAT_NIGHT_BRIGHTNESS : 1 },
+      });
+    }
   }
 
   const sev =match('severity', SEVERITY_COLOR, SEVERITY_COLOR.Unknown);

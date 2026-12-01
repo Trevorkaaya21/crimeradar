@@ -35,6 +35,7 @@ import { useWalk } from './hooks/useWalk';
 import type { TripPlan } from './hooks/useTripRunner';
 import { isDarkHour, seattleClock } from './lib/clock';
 import { DangerAlerts, type DangerNotice } from './lib/danger';
+import { loadHeatmap } from './lib/heatmap';
 import { DEMO_START, inSeattle, type LatLng } from './lib/geo';
 import { closeLayer, openLayer, toggleLayer, useLayer } from './lib/layerStore';
 import { SATELLITE_AVAILABLE } from './lib/map/style';
@@ -67,6 +68,23 @@ export default function App() {
     api.riskMeta(c.signal).then(setMeta).catch(() => undefined);
     return () => c.abort();
   }, []);
+
+  // ---- the crime blocks of the current hour, under every screen that shows none of its own (Crime hotspots switch) ----
+  useEffect(() => {
+    if (!ctrl) return;
+    const c = new AbortController();
+    let timer = 0;
+    const load = () => {
+      const { hour, weekend } = seattleClock();
+      loadHeatmap('walk', weekend ? 'weekend' : 'weekday', hour, 'elevated', c.signal)
+        .then((fc) => ctrl.setAmbientRisk(fc)).catch(() => undefined);
+      // Again at the start of the next hour.
+      const now = new Date();
+      timer = window.setTimeout(load, (60 - now.getMinutes()) * 60_000 - now.getSeconds() * 1000 + 5_000);
+    };
+    load();
+    return () => { c.abort(); window.clearTimeout(timer); ctrl.setAmbientRisk(null); };
+  }, [ctrl]);
 
   // ---- personal data (this browser only) ----
   const [prefs, setPrefsState] = useState<Prefs>(loadPrefs);
@@ -219,7 +237,7 @@ export default function App() {
     addTrip({
       id: newId(), fromLabel: d.from.name, toLabel: d.to.name, toLat: d.to.lat, toLng: d.to.lng, mode: d.mode,
       departAt: new Date().toISOString(), distanceMeters: Math.round(route.distanceKm * 1000), durationSeconds: Math.round(route.durationS),
-      riskScore: route.score ?? 0, riskLevel: route.level === 'unknown' ? 'low' : route.level, choice: scored.preference, createdAt: new Date().toISOString(),
+      riskScore: route.score ?? null, riskLevel: route.level, choice: scored.preference, createdAt: new Date().toISOString(),
     });
     setView('trip');
   };
@@ -296,7 +314,7 @@ export default function App() {
                 otherAlerts={survival.alerts.filter((a) => a.id !== survival.alert?.id)} danger={danger} onExit={survival.exit} />
             ) : (
               <Panel view={view} onHome={() => go('home')} alerts={survival.alerts} onAlerts={() => go('alerts')}>
-                {view === 'home' && <EasyHome onGo={go} />}
+                {view === 'home' && <EasyHome onGo={go} onDemo={onDemo} />}
                 {view === 'walk' && <WalkView walk={walk} juno={juno} />}
                 {view === 'explore' && <ExploreView />}
                 {view === 'directions' && <DirectionsView dir={dir} setDir={setDir} onStart={startTrip} hazard={survival.topHazard ?? 'other'} />}
@@ -325,7 +343,7 @@ export default function App() {
             <NavDock view={view} onView={go} alertCount={survival.alerts.length} walk={walkNav} call={juno.callOn} hidden={dockHidden} />
             <PickBanner label={pickLabel} onCancel={cancelPick} />
             <DangerBanner notice={notice} onClose={closeNotice} />
-            <HelpSheet open={helpOpen} onClose={closeHelp} hasPeople={walk.people.length > 0}
+            <HelpSheet open={helpOpen} onClose={closeHelp} hasPeople={walk.contacts.length > 0}
               onTellPeople={walk.sos} onAddPeople={() => setView('walk')} onSafePlace={() => setView('places')} />
             <CheckInOverlay walk={walk} />
             <AlertScreen walk={walk} />

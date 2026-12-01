@@ -1,5 +1,5 @@
 // One route option from POST /api/routes: the score ring, the level, the minutes and the extra minutes, the tags, the reports along it
-// (`evidence`), a "Why?" with the API's explanation and the route's own numbers, and the Start trip and Simulate buttons.
+// (`evidence`) and a "Why?" with the API's explanation and the route's own numbers. Go, Preview and Simulate are one bar under the cards.
 // Only the route you chose is open: the other routes stay short (a ring, a time and a level).
 
 import { useState } from 'react';
@@ -13,7 +13,6 @@ interface Props {
   plan: TripPlan;
   selected: boolean;
   onSelect: () => void;
-  onStart: (simulate: boolean) => void;
 }
 
 const titleCase = (s: string) => s.toLowerCase().replace(/(^|\s)\S/g, (c) => c.toUpperCase());
@@ -36,7 +35,7 @@ export function EvidenceLine({ evidence, what = 'walker crimes' }: { evidence: R
   );
 }
 
-export default function RouteCard({ route: r, plan, selected, onSelect, onStart }: Props) {
+export default function RouteCard({ route: r, plan, selected, onSelect }: Props) {
   const [why, setWhy] = useState(false);
   const color = ROLE_COLOR[r.role];
   const vs = r.exposureVsFastestPercent;
@@ -105,15 +104,6 @@ export default function RouteCard({ route: r, plan, selected, onSelect, onStart 
               )}
             </div>
           )}
-          <div className="route-actions">
-            <button className="btn btn-primary btn-sm" type="button" onClick={(e) => { e.stopPropagation(); onStart(false); }}>
-              <Icon name="nav" className="icon-sm" />Start trip
-            </button>
-            <button className="btn btn-secondary btn-sm" type="button" title="Play the trip on the map to see the danger alerts"
-              onClick={(e) => { e.stopPropagation(); onStart(true); }}>
-              <Icon name="play" className="icon-sm" />Simulate
-            </button>
-          </div>
         </div>
       </div>
     </div>

@@ -46,3 +46,11 @@ test('a departure for the API is "now" or a local date-time of Seattle', () => {
   assert.match(nextQuarter(), /^([01]\d|2[0-3]):(00|15|30|45)$/);
   assert.equal(timeOfIso('2026-11-28T21:30'), '21:30');
 });
+
+test('tomorrow in Seattle counts calendar days, also on the night the clocks fall back', async () => {
+  const { seattleDate } = await import('../src/lib/clock.ts');
+  // 2026-11-01 is the fall-back night (01:59 PDT -> 01:00 PST). At 23:30 PST on Nov 1, tomorrow is Nov 2.
+  assert.equal(seattleDate(1, new Date('2026-11-02T07:30:00Z')), '2026-11-02');
+  assert.equal(seattleDate(0, new Date('2026-11-02T07:30:00Z')), '2026-11-01');
+  assert.equal(seattleDate(1, new Date('2026-12-31T20:00:00Z')), '2027-01-01');
+});

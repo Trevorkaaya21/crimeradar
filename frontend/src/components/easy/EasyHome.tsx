@@ -22,7 +22,7 @@ const TILES: { view: View; icon: string; title: string; sub: string }[] = [
   { view: 'assistant', icon: 'message', title: 'Ask in words', sub: 'Is it safe to walk there?' },
 ];
 
-export default function EasyHome({ onGo }: { onGo: (v: View) => void }) {
+export default function EasyHome({ onGo, onDemo }: { onGo: (v: View) => void; onDemo?: (hazard: string) => void }) {
   const { ctrl, meta } = useApp();
   const { lens, dayType, hour } = useExplore();
   const [data, setData] = useState<Heatmap | null>(null);
@@ -80,6 +80,19 @@ export default function EasyHome({ onGo }: { onGo: (v: View) => void }) {
       <button type="button" className="btn btn-secondary btn-block" onClick={() => onGo('explore')}>
         <Icon name="map" className="icon-sm" />See {hourLabel(hour)} on the crime map
       </button>
+
+      {/* Practice an emergency: the survival walkthrough (what to do, where to go) with a DEMO alert, and the simulator. */}
+      <section className="ez-drill" aria-label="Practice an emergency">
+        <span className="ez-drill-ico" aria-hidden="true"><Icon name="alert" /></span>
+        <div>
+          <b>Practice an emergency</b>
+          <span>See what CrimeRadar tells you to do, step by step, and the way to safety. A DEMO alert, nothing real.</span>
+          <div className="btn-row">
+            {onDemo && <button type="button" className="btn btn-danger btn-sm" onClick={() => onDemo('earthquake')}>Earthquake demo</button>}
+            <a className="btn btn-secondary btn-sm" href={`${import.meta.env.BASE_URL}simulator.html`}>Disaster simulator</a>
+          </div>
+        </div>
+      </section>
 
       <ExploreLegend hour={hour} dayType={dayType} lensLabel={lensMeta?.label ?? 'Crime reports'} note="Choose a time in the panel. The colors follow it." />
     </div>

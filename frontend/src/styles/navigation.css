@@ -69,3 +69,55 @@ body[data-view="trip"] .sim-dot::after {
   body[data-view="trip"] .panel-body { padding-top: 0; }
   .recenter-btn { right: var(--gap); bottom: calc(var(--sheet-h, 112px) + 14px); }
 }
+
+/* ---------- Home: practice an emergency ---------- */
+.ez-drill { display: flex; gap: 12px; align-items: flex-start; margin: 14px 0; padding: 14px; border-radius: 18px;
+  background: color-mix(in srgb, #ff3b30 8%, var(--solid)); border: 1px solid color-mix(in srgb, #ff3b30 30%, transparent); }
+.ez-drill-ico { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 12px; background: #ff3b30; color: #fff; }
+.ez-drill b { display: block; font-size: 16px; }
+.ez-drill span { display: block; margin: 2px 0 10px; color: var(--text-2); font-size: 13.5px; line-height: 1.4; }
+.ez-drill .btn-row { display: flex; flex-wrap: wrap; gap: 8px; }
+
+/* Crime hotspots hidden from the layers menu: their legend and the radar blips go too, so the map is clean. */
+body.crime-off .legend, body.crime-off .blip { display: none !important; }
+
+/* ---------- Directions: one Go bar for the chosen route, and the route preview ---------- */
+.go-bar {
+  position: sticky; bottom: 0; z-index: 3; display: flex; align-items: center; gap: 8px; margin: 6px -4px 0; padding: 10px;
+  border-radius: 18px; border: 1px solid var(--border); background: var(--solid); box-shadow: 0 -6px 18px rgba(0, 0, 0, .08);
+}
+.go-sum { display: grid; min-width: 0; margin-right: auto; }
+.go-sum b { font-size: 15px; white-space: nowrap; }
+.go-sum small { font-size: 12.5px; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.go-btn { min-height: 46px; padding: 0 22px; border-radius: 999px; font-size: 17px; font-weight: 800; }
+.route-preview { display: grid; gap: 8px; padding: 12px; border-radius: 18px; border: 1px solid var(--border); background: var(--solid); }
+.route-preview h3 { margin: 0; font-size: 16px; }
+.rp-sum { margin: 0; font-size: 13.5px; color: var(--text-2); line-height: 1.4; }
+.rp-worst {
+  display: flex; gap: 8px; align-items: flex-start; text-align: left; padding: 9px 10px; border-radius: 12px; cursor: pointer;
+  border: 1px solid color-mix(in srgb, var(--high) 40%, transparent); background: var(--high-bg); color: var(--high-ink); font: inherit; font-size: 13.5px;
+}
+.rp-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; max-height: 320px; overflow-y: auto; }
+.rp-step {
+  display: grid; grid-template-columns: 12px 1fr auto; align-items: center; gap: 10px; width: 100%; padding: 9px 6px; border: none;
+  border-radius: 10px; background: none; color: var(--text); font: inherit; font-size: 14px; text-align: left; cursor: pointer;
+}
+.rp-step:hover, .rp-step.is-focus { background: var(--surface-2); }
+.rp-step small { color: var(--text-3); font-size: 12.5px; white-space: nowrap; }
+.rp-dot { width: 12px; height: 12px; border-radius: 50%; }
+@media (max-width: 760px) {
+  .go-bar { flex-wrap: wrap; }
+  .go-sum { flex-basis: 100%; }
+  .go-bar .btn-secondary { flex: 1; }
+  .go-btn { flex: 1.4; }
+}
+
+/* ---------- Safe places: the offline survival kit ---------- */
+.offline-kit .section-title span { display: inline-flex; align-items: center; gap: 6px; }
+.offline-kit .btn-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.offline-kit.is-needed { border-radius: 16px; background: var(--high-bg); padding: 12px; }
+.ok-banner { margin: 0 0 8px; color: var(--high-ink); font-weight: 700; font-size: 13.5px; line-height: 1.4; }
+.kit-body { display: grid; gap: 8px; margin-top: 10px; }
+.kit-steps { margin: 0; padding-left: 20px; display: grid; gap: 4px; font-size: 13.5px; line-height: 1.4; }
+.kit-numbers { display: flex; flex-wrap: wrap; gap: 6px; }
+.kit-numbers a { text-decoration: none; }

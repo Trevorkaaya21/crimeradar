@@ -1,9 +1,9 @@
 // Go somewhere: From and To with search, "My location" and pick-on-map; walk or bike; leave now or at a time; fastest, balanced or safer.
 // POST /api/routes returns up to 3 routes scored for the time you travel. They are drawn green / orange / red with R1-R3 pills and level
-// stripes, with the route cards (Start trip and Simulate on the one you chose), the reason for the recommendation, a better time to leave,
+// stripes, with the route cards and one Go bar for the route you chose (Go, Preview the turns, Simulate), the reason for the recommendation, a better time to leave,
 // the leave-at timeline (POST /api/routes/timeline) and the notes about the data.
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { api, errorMessage, type Mode, type Preference, type RouteOption, type TripPlan } from '../../api';
 import { useApp } from '../../context';
 import { isDarkHour, leaveAtIso, nextQuarter, timeOfIso } from '../../lib/clock';
@@ -18,6 +18,7 @@ import { Floating, Icon, KIND_ICON, MODE_ICON } from '../ui';
 import LeaveTimeline from './LeaveTimeline';
 import PlaceBox from './PlaceBox';
 import RouteCard from './RouteCard';
+import RoutePreview from './RoutePreview';
 import { asPlace, useRecentPlaces, useSuggestions } from './useSuggestions';
 
 export interface DirState { from: Place | null; to: Place | null; mode: Mode; when: { now: boolean; time: string } }
@@ -54,6 +55,9 @@ export default function DirectionsView({ dir, setDir, onStart, hazard }: Props) 
   const [saveRow, setSaveRow] = useState(false);
   const [retry, setRetry] = useState(0);
   const [findingSafe, setFindingSafe] = useState(false);
+  const [preview, setPreview] = useState(false);
+  /** Go on a plan for a later time: the routes are scored again for now, and the trip starts when they arrive. */
+  const goWhenReady = useRef(false);
   const toInput = useRef<HTMLInputElement>(null);
   const resultsRef = useRef<HTMLSpanElement>(null);
   const triedGps = useRef(false);
@@ -62,7 +66,9 @@ export default function DirectionsView({ dir, setDir, onStart, hazard }: Props) 
   const set = (patch: Partial<DirState>) => setDir((d) => ({ ...d, ...patch }));
   const plan = phase.kind === 'ready' ? phase.plan : null;
   const routes = plan?.routes ?? [];
-  const leaveAt = when.now ? 'now' : leaveAtIso(when.time);
+  // The date is fixed when the person picks the time: worked out on every render, a time that had just passed jumped
+  // to tomorrow (and the routes reloaded) when they tapped a card a minute later.
+  const leaveAt = useMemo(() => (when.now ? 'now' : leaveAtIso(when.time)), [when.now, when.time]);
 
   // Opening Go somewhere with no destination yet puts the cursor in the To field, on a computer (on a phone it would open the keyboard).
   useEffect(() => {
@@ -87,7 +93,13 @@ export default function DirectionsView({ dir, setDir, onStart, hazard }: Props) 
     api.routes({ from, to, mode, lens: 'walk', leaveAt, preference }, c.signal)
       .then((p) => {
         setSelected(0);
+        setPreview(false);
         setPhase({ kind: 'ready', plan: p });
+        if (goWhenReady.current && leaveAt === 'now') {
+          goWhenReady.current = false;
+          const best = p.routes.find((r) => r.id === p.recommendedId) ?? p.routes[0];
+          if (best) { onStart({ route: best, plan: p, simulate: false, dir }); return; }
+        }
         // On phones, bring the route cards into view (the map above already shows the routes).
         if (isPhone()) window.setTimeout(() => resultsRef.current?.scrollIntoView({ block: 'start', behavior: 'smooth' }), 120);
         ctrl.fit(p.routes.flatMap((r) => {
@@ -97,6 +109,7 @@ export default function DirectionsView({ dir, setDir, onStart, hazard }: Props) 
       })
       .catch((e) => {
         if (isAbort(e) || c.signal.aborted) return;
+        goWhenReady.current = false;
         setPhase({ kind: 'error', message: errorMessage(e, 'routes') });
         ctrl.fit([[from.lat, from.lng], [to.lat, to.lng]]);
       });
@@ -215,6 +228,18 @@ export default function DirectionsView({ dir, setDir, onStart, hazard }: Props) 
     to: { name: 'Capitol Hill Station', detail: 'Example destination', lat: 47.61948, lng: -122.32047, kind: 'landmark' },
   });
   const setLeaveAt = (iso: string) => set({ when: { now: false, time: timeOfIso(iso) } });
+  const chosen = routes[Math.min(selected, routes.length - 1)] ?? null;
+  /** Go: navigate now. A plan made for a later time is scored for now first (its risk was for another hour). */
+  const go = () => {
+    if (!plan || !chosen) return;
+    if (!when.now) {
+      goWhenReady.current = true;
+      toast(`Going now: the routes are scored again for the time you leave now (this plan was for ${plan.departure.label}).`);
+      set({ when: { ...when, now: true } });
+      return;
+    }
+    onStart({ route: chosen, plan, simulate: false, dir });
+  };
 
   return (
     <section aria-label="Directions">
@@ -316,10 +341,25 @@ export default function DirectionsView({ dir, setDir, onStart, hazard }: Props) 
               </div>
             )}
             {routes.map((r, i) => (
-              <RouteCard key={r.id} route={r} plan={plan} selected={i === selected} onSelect={() => setSelected(i)}
-                onStart={(simulate) => onStart({ route: r, plan, simulate, dir })} />
+              <RouteCard key={r.id} route={r} plan={plan} selected={i === selected} onSelect={() => { setSelected(i); }} />
             ))}
-            <LeaveTimeline trip={{ from: from!, to: to!, mode, leaveAt, preference }} selectedMinutes={routes[selected]?.minutes ?? null}
+            {preview && chosen && <RoutePreview route={chosen} onClose={() => setPreview(false)} />}
+            {chosen && (
+              <div className="go-bar" role="group" aria-label={`Start route ${chosen.id}`}>
+                <div className="go-sum"><b>{chosen.id} · {chosen.minutes} min</b><small>{when.now ? `arrive ${chosen.arriveAt}` : `plan for ${plan.departure.label}`}</small></div>
+                <button className="btn btn-secondary btn-sm" type="button" aria-pressed={preview} onClick={() => setPreview(!preview)}>
+                  <Icon name="route" className="icon-sm" />Preview
+                </button>
+                <button className="btn btn-secondary btn-sm" type="button" title="Play the trip on the map to see the danger alerts"
+                  onClick={() => onStart({ route: chosen, plan, simulate: true, dir })}>
+                  <Icon name="play" className="icon-sm" />Simulate
+                </button>
+                <button className="btn btn-primary go-btn" type="button" onClick={go}>
+                  <Icon name="nav" className="icon-sm" />{when.now ? 'Go' : 'Go now'}
+                </button>
+              </div>
+            )}
+            <LeaveTimeline trip={{ from: from!, to: to!, mode, leaveAt, preference }} selectedMinutes={routes[selected]?.minutes ?? null} selectedId={routes[selected]?.id ?? null}
               currentLeaveAt={plan.departure.at} onPick={setLeaveAt} />
             <DataNotes notes={plan.dataNotes} />
           </>

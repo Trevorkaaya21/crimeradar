@@ -64,10 +64,44 @@ def _write(question: str, compact: dict, facts: Facts, template: str, use_llm: b
     return out
 
 
+_CHOICES = {
+    "intent": {"route", "best_time", "area", "parking", "help"},
+    "mode": {"walk", "bike"},
+    "preference": {"fastest", "balanced", "safer"},
+    "lens": {"walk", "park", "home"},
+}
+
+
+def clean_context(context: dict | None) -> Slots | None:
+    """The `context` the app sends back (the previous answer's): keep only fields with valid values, so a stale or
+    edited context cannot crash the answer (it used to return 500 for "9pm", a number, or an unknown mode or lens)."""
+    if not isinstance(context, dict):
+        return None
+    kept: dict = {}
+    for key, value in context.items():
+        if key in _CHOICES:
+            if isinstance(value, str) and value in _CHOICES[key]:
+                kept[key] = value
+        elif key in ("origin", "destination", "parsed_by"):
+            if isinstance(value, str) and 0 < len(value) <= 200:
+                kept[key] = value
+        elif key == "leave_at":
+            if isinstance(value, str):
+                try:
+                    datetime.fromisoformat(value)
+                    kept[key] = value
+                except ValueError:
+                    pass
+        elif key == "changed":
+            if isinstance(value, list) and all(isinstance(v, str) for v in value):
+                kept[key] = value[:10]
+    return Slots(**kept) if kept else None
+
+
 def answer(message: str, model: RiskModel, router: Router, context: dict | None = None, here: Pt | None = None,
            now: datetime | None = None, use_llm: bool = True) -> dict:
     now = now or clock.now().replace(tzinfo=None)
-    previous = Slots(**{k: v for k, v in context.items() if k in Slots.__dataclass_fields__}) if context else None
+    previous = clean_context(context)
     slots = parse(message, now, previous)
     if slots.intent == "help":
         return _reply(HELP, slots, "help")
@@ -119,12 +153,13 @@ def answer(message: str, model: RiskModel, router: Router, context: dict | None 
         from ..scoring.routing import Route
         route = Route([(lat, lng) for lng, lat in best_route["geometry"]["coordinates"]], best_route["durationS"],
                       best_route["distanceKm"] * 1000)
-        points = [p for p in timeline(model, route, depart, "walk", slots.mode, hours=6, step_min=30)
-                  if p["exposure"] is not None]
-        if points:
+        every = timeline(model, route, depart, "walk", slots.mode, hours=6, step_min=30)
+        points = [p for p in every if p["exposure"] is not None]
+        # The drop is measured against the departure the person asked about (it used to be the first scored time).
+        asked = every[0]["exposure"] if every else None
+        if points and asked:
             quiet = min(points, key=lambda p: p["exposure"])
-            drop = round(100 * (points[0]["exposure"] - quiet["exposure"]) / points[0]["exposure"]) \
-                if points[0]["exposure"] else 0
+            drop = round(100 * (asked - quiet["exposure"]) / asked)
             plan["betterTime"] = {"leaveAt": quiet["leaveAt"], "label": quiet["label"],
                                   "exposureDropPercent": drop} if drop > 0 else None
             plan["timeline"] = points

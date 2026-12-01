@@ -30,6 +30,7 @@ import json
 import logging
 import os
 import subprocess
+from zoneinfo import ZoneInfo
 import sys
 import time
 from datetime import datetime, timedelta, timezone
@@ -51,8 +52,14 @@ def enabled() -> bool:
 
 
 def run_at() -> tuple[int, int]:
+    """When the daily refresh runs (CRIMERADAR_REFRESH_AT, "HH:MM"). A value that is not a time ("5pm") falls back to
+    17:45 instead of stopping the refresh task."""
     hh, _, mm = os.environ.get("CRIMERADAR_REFRESH_AT", "17:45").partition(":")
-    return int(hh) % 24, int(mm or 0) % 60
+    try:
+        return int(hh) % 24, int(mm or 0) % 60
+    except ValueError:
+        log.warning("CRIMERADAR_REFRESH_AT=%r is not HH:MM; using 17:45", os.environ.get("CRIMERADAR_REFRESH_AT"))
+        return 17, 45
 
 
 def next_run(now: datetime | None = None) -> datetime:
@@ -69,7 +76,11 @@ def data_as_of() -> datetime | None:
         return None
     import duckdb
     value = duckdb.connect().execute(f"select data_as_of from read_parquet('{path}')").fetchone()[0]
-    return value.replace(tzinfo=timezone.utc) if value and value.tzinfo is None else value
+    # The city's report times are Seattle local time with no zone: label them so (they were stamped UTC, 8 hours early,
+    # which also made the data look older than it is to is_stale()).
+    if value and value.tzinfo is None:
+        return value.replace(tzinfo=ZoneInfo(config.TIMEZONE)).astimezone(timezone.utc)
+    return value
 
 
 def is_stale(now: datetime | None = None) -> bool:

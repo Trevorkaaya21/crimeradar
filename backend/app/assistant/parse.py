@@ -34,6 +34,7 @@ class Slots:
 
 
 TIME_RE = re.compile(r"\b(?:at|around|by|for)?\s*(\d{1,2})(?::(\d{2}))?\s*(am|pm|a\.m\.|p\.m\.)?(?=\b|\s|$)", re.I)
+EVENING_WORDS = {"tonight", "late tonight", "this evening", "evening", "night", "tonight late"}
 WORD_TIMES = {"tonight": 21, "this evening": 19, "evening": 19, "late tonight": 23, "midnight": 0, "noon": 12,
               "this morning": 8, "morning": 8, "this afternoon": 15, "afternoon": 15, "after work": 18,
               "late night": 23, "night": 22}
@@ -70,7 +71,11 @@ def parse_time(text: str, now: datetime) -> str | None:
         if re.search(rf"\b{words}\b", t):
             when = day.replace(hour=hour, minute=0, second=0, microsecond=0)
             if "tomorrow" not in t and when < now - timedelta(minutes=30):
-                when += timedelta(days=1)
+                # "Tonight" asked at 10:15 pm means now, not tomorrow night (it used to jump a day).
+                if words in EVENING_WORDS and now.hour >= 17 and day.date() == now.date():
+                    when = now.replace(second=0, microsecond=0)
+                else:
+                    when += timedelta(days=1)
             return when.isoformat(timespec="minutes")
     return None
 

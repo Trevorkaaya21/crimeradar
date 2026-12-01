@@ -12,6 +12,8 @@ interface Props {
   trip: { from: LatLng; to: LatLng; mode: Mode; leaveAt: string; preference: Preference };
   /** Minutes of the selected route card, to highlight the matching line. */
   selectedMinutes: number | null;
+  /** The id of the selected route card (R1, R2…): the timeline returns the same routes and ids. */
+  selectedId?: string | null;
   currentLeaveAt: string;
   onPick: (iso: string) => void;
 }
@@ -20,12 +22,13 @@ const W = 320;
 const H = 120;
 const PAD = { l: 8, r: 8, t: 10, b: 22 };
 
-export default function LeaveTimeline({ trip, selectedMinutes, currentLeaveAt, onPick }: Props) {
+export default function LeaveTimeline({ trip, selectedMinutes, selectedId, currentLeaveAt, onPick }: Props) {
   const [data, setData] = useState<Timeline | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [idx, setIdx] = useState(0);
-  const key = `${trip.from.lat},${trip.from.lng}|${trip.to.lat},${trip.to.lng}|${trip.mode}|${trip.leaveAt}`;
+  // The preference changes which routes are offered, so it is part of the key (the chart went stale without it).
+  const key = `${trip.from.lat},${trip.from.lng}|${trip.to.lat},${trip.to.lng}|${trip.mode}|${trip.leaveAt}|${trip.preference}`;
 
   useEffect(() => {
     const c = new AbortController();
@@ -37,14 +40,17 @@ export default function LeaveTimeline({ trip, selectedMinutes, currentLeaveAt, o
     return () => c.abort();
   }, [key]);
 
-  // The timeline asks the router for its own alternatives, so match lines to the selected card by minutes.
+  // The timeline returns the same routes with the same ids as the cards: match by id. Minutes only as a fallback
+  // (two routes with the same minutes used to light up the wrong line).
   const main = useMemo(() => {
     if (!data?.routes.length) return -1;
+    const byId = selectedId ? data.routes.findIndex((r) => r.id === selectedId) : -1;
+    if (byId >= 0) return byId;
     if (selectedMinutes == null) return 0;
     let best = 0;
     data.routes.forEach((r, i) => { if (Math.abs(r.minutes - selectedMinutes) < Math.abs(data.routes[best].minutes - selectedMinutes)) best = i; });
     return best;
-  }, [data, selectedMinutes]);
+  }, [data, selectedMinutes, selectedId]);
 
   if (error) return <p className="form-error">{error}</p>;
   if (!data || main < 0) return loading ? <div className="skeleton skeleton-sm" aria-hidden="true" /> : null;

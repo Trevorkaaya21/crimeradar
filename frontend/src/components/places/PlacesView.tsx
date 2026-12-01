@@ -8,6 +8,7 @@ import { formatDistance, walkTime } from '../../lib/format';
 import { KIND_COLOR, KIND_LABEL, kindColor } from '../../lib/hazards';
 import type { LatLng } from '../../lib/geo';
 import LocationBar from '../LocationBar';
+import OfflineKit from './OfflineKit';
 import { Icon } from '../ui';
 
 export function PlaceSummary({ place }: { place: NearestPlace }) {
@@ -42,6 +43,7 @@ export default function PlacesView({ hazard, onHazard, nearest, areas, onRoute, 
   return (
     <section aria-label="Safe places">
       <div className="section"><LocationBar compact /></div>
+      <OfflineKit hazard={hazard} unreachable={!!nearest.error} />
       <div className="section">
         <div className="section-title"><span>Nearest safe places</span></div>
         <label className="field">

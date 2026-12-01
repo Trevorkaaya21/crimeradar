@@ -95,7 +95,9 @@ export default function AccountMenu({ open, onClose, onTrip }: { open: boolean; 
                 <div className="p-name">{t.toLabel}</div>
                 <div className="p-addr">from {t.fromLabel} · {formatDistance(t.distanceMeters)} · {relativeTime(t.createdAt)}</div>
               </button>
-              <LevelBadge level={t.riskLevel} text={String(t.riskScore)} />
+              {t.riskLevel === 'unknown' || t.riskScore == null
+                ? <span className="hint" style={{ margin: 0 }}>Not scored</span>
+                : <LevelBadge level={t.riskLevel} text={String(t.riskScore)} />}
             </li>
           ))}
         </ul>

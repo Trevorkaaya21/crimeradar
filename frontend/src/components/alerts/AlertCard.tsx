@@ -1,5 +1,5 @@
 import type { Alert, AlertsStatus } from '../../api';
-import { formatTime, relativeTime, severityColor } from '../../lib/format';
+import { formatDistance, formatTime, relativeTime, severityColor } from '../../lib/format';
 
 interface SourceFreshness { name: string; ok: boolean; at: string | null; error: string | null }
 
@@ -22,7 +22,7 @@ export default function AlertCard({ alert, open }: { alert: Alert; open?: boolea
         {alert.sender && <>{alert.sender} · </>}
         {alert.expires ? <>expires {formatTime(alert.expires)} ({relativeTime(alert.expires)})</> : alert.effective && <>issued {formatTime(alert.effective)}</>}
         {alert.magnitude != null && <> · M{alert.magnitude.toFixed(1)}</>}
-        {alert.distanceKm != null && alert.distanceKm > 0 && <> · {alert.distanceKm.toFixed(0)} km away</>}
+        {alert.distanceKm != null && alert.distanceKm > 0 && <> · {formatDistance(alert.distanceKm * 1000)} away</>}
       </p>
       {alert.instruction && (
         <div className="instruction">

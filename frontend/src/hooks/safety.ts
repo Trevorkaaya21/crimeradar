@@ -94,8 +94,9 @@ export interface NearestState { places: NearestPlace[]; error: string | null; lo
 /** The nearest suitable safe places for a hazard (POST /api/safe-places/nearest). */
 export function useNearestPlaces(location: LatLng | null, hazard: string | null, limit = 5): NearestState {
   const [state, setState] = useState<NearestState>({ places: [], error: null, loading: false, attribution: null });
-  const lat = location?.lat;
-  const lng = location?.lng;
+  // Rounded to about 10 m: a walk sends a new location every few seconds, and each one used to ask again.
+  const lat = location ? Math.round(location.lat * 1e4) / 1e4 : undefined;
+  const lng = location ? Math.round(location.lng * 1e4) / 1e4 : undefined;
   useEffect(() => {
     if (lat === undefined || lng === undefined || !hazard) {
       setState({ places: [], error: null, loading: false, attribution: null });

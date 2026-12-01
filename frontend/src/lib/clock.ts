@@ -39,13 +39,15 @@ export function greeting(hour: number): string {
 }
 
 /** Today's (or a later day's) date in Seattle as YYYY-MM-DD. */
-export function seattleDate(addDays = 0): string {
-  const now = new Date(Date.now() + addDays * 86400000);
+export function seattleDate(addDays = 0, now = new Date()): string {
+  // Today's date in Seattle, then whole calendar days (adding 24 hours gave the wrong date around midnight on the two
+  // nights a year the clocks change).
   const parts = new Intl.DateTimeFormat('en-CA', {
     timeZone: 'America/Los_Angeles', year: 'numeric', month: '2-digit', day: '2-digit',
   }).formatToParts(now);
-  const get = (t: string) => parts.find((p) => p.type === t)?.value ?? '00';
-  return `${get('year')}-${get('month')}-${get('day')}`;
+  const get = (t: string) => Number(parts.find((p) => p.type === t)?.value ?? 0);
+  const day = new Date(Date.UTC(get('year'), get('month') - 1, get('day') + addDays));
+  return day.toISOString().slice(0, 10);
 }
 
 /**

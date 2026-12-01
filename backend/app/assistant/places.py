@@ -46,8 +46,15 @@ def _norm(text: str) -> str:
     return re.sub(r"\s+", " ", text).strip()
 
 
-@lru_cache(maxsize=1)
 def gazetteer() -> dict[str, Place]:
+    """Named places: the curated list plus the neighborhoods in the crime data. Rebuilt when the data file changes
+    (a cold start without data used to leave neighborhood names unknown until a restart)."""
+    incidents = config.app_exports() / "incidents.parquet"
+    return _gazetteer(incidents.stat().st_mtime if incidents.exists() else 0.0)
+
+
+@lru_cache(maxsize=2)
+def _gazetteer(_data_mtime: float) -> dict[str, Place]:
     places: dict[str, Place] = {}
     with CSV.open() as f:
         for row in csv.DictReader(f):
@@ -64,6 +71,9 @@ def gazetteer() -> dict[str, Place]:
                 key = _norm(part)
                 places.setdefault(key, Place(pretty, float(lat), float(lng), "neighborhood"))
     return places
+
+
+gazetteer.cache_clear = _gazetteer.cache_clear  # type: ignore[attr-defined]  (tests reset it)
 
 
 def lookup_local(name: str) -> Place | None:
@@ -90,8 +100,12 @@ def lookup(name: str, client: httpx.Client | None = None) -> Place | None:
     params = {"q": f"{name}, Seattle", "limit": 1,
               "bbox": f"{SEATTLE['west']},{SEATTLE['south']},{SEATTLE['east']},{SEATTLE['north']}"}
     try:
-        c = client or httpx.Client(timeout=8.0, headers={"User-Agent": config.USER_AGENT})
-        r = c.get(f"{config.PHOTON_URL}/api/", params=params)
+        if client is not None:
+            r = client.get(f"{config.PHOTON_URL}/api/", params=params)
+        else:
+            # A client of our own is closed after the call (one was leaked, with its sockets, on every lookup).
+            with httpx.Client(timeout=8.0, headers={"User-Agent": config.USER_AGENT}) as own:
+                r = own.get(f"{config.PHOTON_URL}/api/", params=params)
         feats = r.json().get("features", []) if r.status_code == 200 else []
     except (httpx.HTTPError, ValueError):
         return None
