@@ -22,6 +22,8 @@ behind the same `intensity()` interface.
 
 from __future__ import annotations
 
+import logging
+
 import math
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -289,7 +291,9 @@ class RiskModel:
         kind of day and within an hour of when the traveller passes."""
         m = self.lens(lens)
         pts = [p for p, _ in densify(coords, 20)]
-        seen_ids: set[tuple] = set()
+        # Each cell is scanned once (`checked`), so each report is counted once. (Reports used to be de-duplicated
+        # by their values, which merged distinct reports of the same offense, block and hour.)
+        incidents = 0
         offense_counts: dict[int, int] = {}
         checked: set[int] = set()
         for cell, (dtype, hour, _) in cells_seen.items():
@@ -303,24 +307,22 @@ class RiskModel:
                         la, lo, d, h, o = row
                         if int(d) != dtype or min((int(h) - hour) % 24, (hour - int(h)) % 24) > 1:
                             continue
-                        key = (la, lo, d, h, o)
-                        if key in seen_ids:
-                            continue
                         if any(abs(la - p[0]) < 0.0007 and abs(lo - p[1]) < 0.001 and
                                haversine((la, lo), p) <= EVIDENCE_RADIUS_M for p in pts):
-                            seen_ids.add(key)
+                            incidents += 1
                             offense_counts[int(o)] = offense_counts.get(int(o), 0) + 1
         top = sorted(offense_counts.items(), key=lambda kv: -kv[1])[:3]
         return {
-            "incidents": len(seen_ids),
+            "incidents": incidents,
             "radiusM": EVIDENCE_RADIUS_M,
             "window": "last 12 full months, same kind of day, within an hour of when you pass",
             "topOffenses": [{"offense": m.offenses[i], "count": n} for i, n in top],
         }
 
     def nearby_incidents(self, lat: float, lng: float, lens: str, dtype: int, hours: set[int],
-                         radius_m: float) -> tuple[int, dict[str, int]]:
-        """Recent reports of a lens within radius_m, on the same kind of day, in the given hours."""
+                         radius_m: float, slots: set[tuple[int, int]] | None = None) -> tuple[int, dict[str, int]]:
+        """Recent reports of a lens within radius_m, on the same kind of day, in the given hours. `slots` (day type,
+        hour) pairs, when given, match each hour on its own kind of day (a stay from Friday night into Saturday)."""
         m = self.lens(lens)
         cell = GRID.cell(lat, lng)
         n, offenses = 0, {}
@@ -329,7 +331,8 @@ class RiskModel:
         for dr in (-1, 0, 1):
             for dc in (-1, 0, 1):
                 for la, lo, d, h, o in m.recent.get(cell + dr * 100 + dc, ()):
-                    if int(d) == dtype and int(h) in hours and haversine((la, lo), (lat, lng)) <= radius_m:
+                    hit = (int(d), int(h)) in slots if slots is not None else (int(d) == dtype and int(h) in hours)
+                    if hit and haversine((la, lo), (lat, lng)) <= radius_m:
                         n += 1
                         name = m.offenses[int(o)]
                         offenses[name] = offenses.get(name, 0) + 1
@@ -428,7 +431,13 @@ def get_model() -> RiskModel:
     sig = _signature(exports)
     with _lock:
         if _current is None or _current[0] != sig:
-            _current = (sig, RiskModel(exports))
+            try:
+                _current = (sig, RiskModel(exports))
+            except Exception:
+                if _current is None:
+                    raise
+                # New files that cannot be read (being replaced right now, say): keep serving yesterday's model.
+                logging.getLogger(__name__).warning("Could not rebuild the risk model; keeping the previous one", exc_info=True)
         return _current[1]
 
 

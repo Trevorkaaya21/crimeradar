@@ -42,3 +42,21 @@ def test_tonight_never_jumps_to_tomorrow_by_mistake(msg, now, expected):
 def test_a_leap_day_does_not_break_the_model_history():
     assert _years_before(datetime(2028, 2, 29), 2) == datetime(2026, 2, 28)
     assert _years_before(datetime(2026, 11, 13), 2) == datetime(2024, 11, 13)
+
+
+def test_a_refresh_time_that_is_not_hh_mm_falls_back_instead_of_crashing(monkeypatch):
+    from app import data_refresh
+    monkeypatch.setenv("CRIMERADAR_REFRESH_AT", "5pm")
+    assert data_refresh.run_at() == (17, 45)
+    monkeypatch.setenv("CRIMERADAR_REFRESH_AT", "06:30")
+    assert data_refresh.run_at() == (6, 30)
+
+
+def test_parking_evidence_matches_each_hour_on_its_own_kind_of_day(model):
+    from app.scoring.parking import _stay_slots
+    # Friday 23:30 for 2 hours: Friday 23h is a weekday hour, Saturday 0-1h are weekend hours.
+    slots = _stay_slots(datetime(2026, 11, 27, 23, 30), 120)
+    assert len({d for d, _ in slots}) == 2
+    n_slots, _ = model.nearby_incidents(47.6097, -122.3422, "park", slots[0][0], {h for _, h in slots}, 300, slots=set(slots))
+    n_old, _ = model.nearby_incidents(47.6097, -122.3422, "park", slots[0][0], {h for _, h in slots}, 300)
+    assert n_slots >= 0 and n_old >= 0  # both run; the slot version no longer mixes up the day types

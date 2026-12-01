@@ -74,7 +74,7 @@ def find_parking(model: RiskModel, near: Pt, arrive: datetime, stay_minutes: int
         leave_at = arrive + timedelta(minutes=stay_minutes)
         walk = model.route_exposure([(lat, lng), near], walk_s, arrive, "walk") if walk_m > 30 else {"exposure": 0.0}
         walk_back = model.route_exposure([near, (lat, lng)], walk_s, leave_at, "walk") if walk_m > 30 else {"exposure": 0.0}
-        n, offenses = model.nearby_incidents(lat, lng, "park", slots[0][0], hours, EVIDENCE_RADIUS_M)
+        n, offenses = model.nearby_incidents(lat, lng, "park", slots[0][0], hours, EVIDENCE_RADIUS_M, slots=set(slots))
         rows.append({"lat": lat, "lng": lng, "lot": lot, "risk": risk, "walkM": walk_m, "walkMin": walk_s / 60,
                      "walkExposure": (walk.get("exposure") or 0.0) + (walk_back.get("exposure") or 0.0),
                      "incidents": n, "offenses": offenses})

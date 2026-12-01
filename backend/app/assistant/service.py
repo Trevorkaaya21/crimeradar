@@ -153,12 +153,13 @@ def answer(message: str, model: RiskModel, router: Router, context: dict | None 
         from ..scoring.routing import Route
         route = Route([(lat, lng) for lng, lat in best_route["geometry"]["coordinates"]], best_route["durationS"],
                       best_route["distanceKm"] * 1000)
-        points = [p for p in timeline(model, route, depart, "walk", slots.mode, hours=6, step_min=30)
-                  if p["exposure"] is not None]
-        if points:
+        every = timeline(model, route, depart, "walk", slots.mode, hours=6, step_min=30)
+        points = [p for p in every if p["exposure"] is not None]
+        # The drop is measured against the departure the person asked about (it used to be the first scored time).
+        asked = every[0]["exposure"] if every else None
+        if points and asked:
             quiet = min(points, key=lambda p: p["exposure"])
-            drop = round(100 * (points[0]["exposure"] - quiet["exposure"]) / points[0]["exposure"]) \
-                if points[0]["exposure"] else 0
+            drop = round(100 * (asked - quiet["exposure"]) / asked)
             plan["betterTime"] = {"leaveAt": quiet["leaveAt"], "label": quiet["label"],
                                   "exposureDropPercent": drop} if drop > 0 else None
             plan["timeline"] = points

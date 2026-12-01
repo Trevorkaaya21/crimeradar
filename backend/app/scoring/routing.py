@@ -170,13 +170,16 @@ class Router:
                 return self._cache[key]
         found = self.osrm(mode, [start, end], True)
         straight = haversine(start, end)
+        degraded = False
         if len(found) < 3 and straight > 350:
             for via in via_points(start, end, straight):
                 try:
                     found.extend(self.osrm(mode, [start, via, end], False)[:1])
                 except RoutingError:
-                    pass
+                    degraded = True  # a detour call failed (e.g. the shared server said 429)
         result = distinct(found)
+        if degraded:
+            return result  # not cached, so the next ask can get the full set of options
         with self._lock:
             self._cache[key] = result
             while len(self._cache) > 256:
