@@ -6,7 +6,6 @@ import { useEffect, useRef, useState } from 'react';
 import { useApp } from '../context';
 import type { Mode, RouteLevel } from '../api';
 import type { DangerAlerts, DangerNotice } from '../lib/danger';
-import { reducedMotion } from '../lib/format';
 import { bearing, cumulative, inSeattle, pointAt, project, type LatLng, type Pt } from '../lib/geo';
 import type { RouteStep } from '../lib/osrm';
 import { highSpans, levelAt, type LevelSpan } from '../lib/trip';
@@ -49,6 +48,8 @@ export interface TripProgress {
   level: RouteLevel;
   log: TripLog[];
   waiting: boolean;
+  /** The navigation camera follows the traveler (false after the person moved the map; tap Re-center). */
+  following: boolean;
 }
 
 const OFF_ROUTE_M = 60;
@@ -75,6 +76,7 @@ export function useTripRunner(plan: TripPlan | null, danger: DangerAlerts): Trip
     let raf = 0;
     let watchId: number | null = null;
     let stopped = false;
+    let following = true;
     alerts.reset();
 
     const measure = (pos: Pt, d: number, offRoute: boolean, waiting = false): TripProgress => {
@@ -86,7 +88,7 @@ export function useTripRunner(plan: TripPlan | null, danger: DangerAlerts): Trip
         d, f, pos, heading, arrived, offRoute, nextStep,
         distToNext: nextStep ? Math.max(0, nextStep.at - d) : Math.max(0, total - d),
         remainingM: Math.max(0, total - d), remainingS: Math.max(0, plan.duration * (1 - f)),
-        level: levelAt(spans, d), log: [...log], waiting,
+        level: levelAt(spans, d), log: [...log], waiting, following,
       };
     };
 
@@ -101,8 +103,9 @@ export function useTripRunner(plan: TripPlan | null, danger: DangerAlerts): Trip
       map.setTraveler(pos, p.heading);
       if (plan.survival) {
         if (now - lastFollow > 1500) { lastFollow = now; map.follow(pos, undefined, 0.04); } // the sheet is small while walking
-      } else if (!reducedMotion()) {
-        map.panIfNeeded(pos);
+      } else {
+        // Turn-by-turn: the camera rides close behind the traveler, the way ahead up.
+        map.navCamera(pos, p.heading, !plan.simulate);
       }
       // Survival guidance is about the hazard: no crime beeps on the way to safety.
       if (!plan.survival && now - lastCheck > 300) { lastCheck = now; check(d); }
@@ -123,14 +126,18 @@ export function useTripRunner(plan: TripPlan | null, danger: DangerAlerts): Trip
       }
     };
 
+    const startHeading = measure(coords[0], 0, false).heading;
     if (plan.survival) map.flyTo(coords[0][0], coords[0][1], 16.2, 0.04);
-    else map.fit(coords);
-    map.setTraveler(coords[0], measure(coords[0], 0, false).heading);
+    else {
+      map.startNav((f) => { following = f; setProgress((p) => (p ? { ...p, following: f } : p)); }, plan.mode === 'bike' ? 17.2 : 17.8);
+      map.navCamera(coords[0], startHeading, true);
+    }
+    map.setTraveler(coords[0], startHeading);
     setProgress(measure(coords[0], 0, false, !plan.simulate));
 
     if (plan.simulate) {
       const seconds = Math.min(40, Math.max(14, plan.duration / 25));
-      const t0 = performance.now() + 900; // let the camera settle first
+      const t0 = performance.now() + 1100; // let the camera fly in first
       const frame = (now: number) => {
         if (stopped) return;
         const f = Math.max(0, Math.min(1, (now - t0) / (seconds * 1000)));
@@ -164,6 +171,7 @@ export function useTripRunner(plan: TripPlan | null, danger: DangerAlerts): Trip
       cancelAnimationFrame(raf);
       if (watchId != null) navigator.geolocation.clearWatch(watchId);
       map.setTraveler(null);
+      if (!plan.survival) map.stopNav();
     };
   }, [plan]);
 

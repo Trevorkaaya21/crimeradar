@@ -61,3 +61,14 @@ test('ending a trip into another screen replaces the trip entry', () => {
 test('a trip with no entry of its own (a reload on the trip address) leaves with a replace', () => {
   assert.equal(navStep('trip', 'directions', NAV_START).op, 'replace');
 });
+
+test('the turn banner reads the turn from the words when a step has no modifier (steps from the CrimeRadar API)', async () => {
+  const { glyphFor } = await import('../src/lib/turns.ts');
+  const g = (instruction: string) => glyphFor({ type: 'turn', instruction });
+  assert.deepEqual(g('Turn left onto Pine Street'), { glyph: 'turn', left: true });
+  assert.deepEqual(g('Turn slight right onto 5th Avenue'), { glyph: 'slight', left: false });
+  assert.deepEqual(g('Turn sharp left'), { glyph: 'sharp', left: true });
+  assert.deepEqual(g('Make a U-turn'), { glyph: 'uturn', left: false });
+  assert.deepEqual(g('Continue straight'), { glyph: 'straight', left: false });
+  assert.deepEqual(glyphFor({ type: 'arrive', instruction: 'Arrive at the destination' }), { glyph: 'arrive', left: false });
+});
