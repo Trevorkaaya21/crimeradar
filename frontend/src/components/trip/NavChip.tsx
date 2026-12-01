@@ -89,7 +89,7 @@ export default function NavChip({ info, survival, muted, onMute }: { info: NavIn
         <div className={cls} role="status" aria-live="polite">
           <div className="mx-main">
             <span className="mx-glyph" style={{ transform: `rotate(${info.heading - mapBearing}deg)` }}><TurnGlyph glyph="straight" /></span>
-            <div className="mx-text"><b className="mx-dist">Off the route</b><span className="mx-what">Head back to the blue line</span></div>
+            <div className="mx-text"><b className="mx-dist">Off the route</b><span className="mx-what">Head back to the {survival ? 'green' : 'blue'} line</span></div>
             {mute}
           </div>
         </div>

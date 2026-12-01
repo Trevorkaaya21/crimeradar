@@ -13,11 +13,17 @@ import { isPhone, reducedMotion } from '../format';
 
 /** A touch screen (phones and tablets, an iPad included): lighter map effects. */
 const coarsePointer = () => window.matchMedia('(pointer: coarse)').matches;
+
+/** Map choices kept in this browser: crime hotspots on or off, and the day/night look. */
+export type ThemeMode = 'auto' | 'day' | 'night';
+const PREF = { crime: 'crimeradar.map.crime', theme: 'crimeradar.map.theme' } as const;
+const readPref = (k: string) => { try { return localStorage.getItem(k); } catch { return null; } };
+const writePref = (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* private window */ } };
 import { circleRing, type LatLng, type Pt } from '../geo';
 import { labelPoints, pillOffsets } from './labels';
 import {
   BUILDING_BASE, BUILDING_HEIGHT, BUILDING_MINZOOM, BUILDING_OPACITY, PALETTE, ROLE_COLOR, ROLE_ORDER,
-  SAT_BUILDING_BASE, SAT_BUILDING_HEIGHT, SAT_BUILDING_MINZOOM, SAT_BUILDING_OPACITY, SAT_LAYER, SAT_NIGHT_BRIGHTNESS, SAT_SOURCE,
+  SAT_BUILDING_BASE, SAT_BUILDING_HEIGHT, SAT_BUILDING_MINZOOM, SAT_BUILDING_OPACITY, SAT_HD, SAT_HD_LAYER, SAT_LAYER, SAT_NIGHT_BRIGHTNESS, SAT_SOURCE,
   SATELLITE_AVAILABLE, TERRAIN_SOURCE, paintFor, prepareStyle, scoreColor, skyFor, type Role,
 } from './style';
 
@@ -85,6 +91,11 @@ export class MapController {
   readonly map: MlMap;
   dark: boolean;
   is3D = false;
+  /** Crime hotspots (block colors, 3D columns and radar blips) on the map. Off keeps the map clean; the data still loads. */
+  crimeShown = readPref(PREF.crime) !== 'off';
+  /** Day, night, or auto (the look follows the hour the app is showing). */
+  themeMode: ThemeMode = (['day', 'night'].includes(readPref(PREF.theme) ?? '') ? readPref(PREF.theme) : 'auto') as ThemeMode;
+  private autoDark = false;
   loaded = false;
   private queue: (() => void)[] = [];
   private terrainFailed = false;
@@ -125,17 +136,22 @@ export class MapController {
       minZoom: 3,
       maxZoom: 18.5,
       maxPitch: 70,
-      pixelRatio: Math.min(window.devicePixelRatio || 1, 2),
+      // Phones and tablets draw at 1.5x: far less work for the graphics chip, and hard to tell apart from 2x or 3x.
+      pixelRatio: Math.min(window.devicePixelRatio || 1, coarsePointer() ? 1.5 : 2),
       attributionControl: false,
       fadeDuration: 180,
     });
     container.classList.toggle('is-dark', dark);
+    document.body.classList.toggle('crime-off', !this.crimeShown);
+    // Development only: the map in the console (window.__crMap) for debugging. Not in a production build.
+    if (import.meta.env.DEV) (window as unknown as { __crMap?: maplibregl.Map }).__crMap = this.map;
     this.map.addControl(new maplibregl.AttributionControl({
       compact: true,
       customAttribution: 'Crime data: <a href="https://data.seattle.gov/d/tazs-3rd5" target="_blank" rel="noopener">Seattle Police</a> · Safe places &copy; OpenStreetMap contributors',
     }), 'bottom-right');
     // Zoom, 3D and "my location" are the map tools at the top right of the screen (components/MapTools.tsx).
     this.map.on('load', () => {
+      this.applyCleanMap();
       this.loaded = true;
       // The credits start folded behind the (i) button on every screen size: the satellite pictures
       // make them long. They stay one tap away, as the providers allow.
@@ -309,11 +325,38 @@ export class MapController {
   // ---------- look ----------
 
   /** Night palette for evening and night; colors fade over 0.9 s. Only the map changes: the panel and the controls stay white. */
-  setDark(dark: boolean) {
+  /** The look for the hour the app is showing; a Day or Night choice in the layers menu wins over it. */
+  setDark(autoDark: boolean) {
+    this.autoDark = autoDark;
+    const dark = this.themeMode === 'auto' ? autoDark : this.themeMode === 'night';
     if (dark === this.dark) return;
     this.dark = dark;
     this.map.getContainer().classList.toggle('is-dark', dark);
     this.whenReady(() => this.applyTheme());
+  }
+
+  setThemeMode(mode: ThemeMode) {
+    this.themeMode = mode;
+    writePref(PREF.theme, mode);
+    this.setDark(this.autoDark);
+  }
+
+  /** Show or hide the crime hotspots (the data stays loaded, so turning them back on is instant). */
+  setCrimeShown(on: boolean) {
+    this.crimeShown = on;
+    writePref(PREF.crime, on ? 'on' : 'off');
+    document.body.classList.toggle('crime-off', !on); // the crime legend and blips hide with the blocks
+    this.setRiskMode(this.riskMode, { faint: this.riskFaint });
+    for (const m of this.blipMarkers) m.getElement().style.display = on ? '' : 'none';
+    this.whenReady(() => this.applyCleanMap());
+  }
+
+  /** With hotspots off the map is clean: the tinted alert areas and hazard zones hide too. The danger zone of survival
+   *  mode (bc-danger) always shows, because then it is about the person's safety. */
+  private applyCleanMap() {
+    for (const id of ['bc-alerts-fill', 'bc-alerts-line', 'bc-hazard-grid', 'bc-hazard-zones-fill', 'bc-hazard-zones-line']) {
+      if (this.map.getLayer(id)) this.show(id, this.crimeShown);
+    }
   }
 
   /** Satellite view: real aerial pictures under the roads, labels, data layers and 3D buildings. */
@@ -323,6 +366,7 @@ export class MapController {
     this.satErrors = 0;
     this.whenReady(() => {
       if (SATELLITE_AVAILABLE) this.show(SAT_LAYER, on);
+      if (SAT_HD) this.show(SAT_HD_LAYER, on);
       this.applyTheme();
     });
   }
@@ -362,6 +406,7 @@ export class MapController {
     // The pictures already show the hills, so the hillshade steps aside.
     this.map.setPaintProperty('hillshade', 'hillshade-exaggeration', this.satellite ? 0 : 0.2);
     if (SATELLITE_AVAILABLE) this.map.setPaintProperty(SAT_LAYER, 'raster-brightness-max', dark ? SAT_NIGHT_BRIGHTNESS : 1);
+    if (SAT_HD) this.map.setPaintProperty(SAT_HD_LAYER, 'raster-brightness-max', dark ? SAT_NIGHT_BRIGHTNESS : 1);
     this.map.setSky(skyFor(dark ? PALETTE.night : PALETTE.day, dark));
   }
 
@@ -402,8 +447,11 @@ export class MapController {
   /** Pulsing radar blips on the riskiest blocks (Explore). */
   setBlips(points: LatLng[]) {
     for (const m of this.blipMarkers) m.remove();
-    this.blipMarkers = points.map((p) => new maplibregl.Marker({ element: markerEl('blip', 'High-risk block'), anchor: 'center' })
-      .setLngLat([p.lng, p.lat]).addTo(this.map));
+    this.blipMarkers = points.map((p) => {
+      const el = markerEl('blip', 'High-risk block');
+      if (!this.crimeShown) el.style.display = 'none';
+      return new maplibregl.Marker({ element: el, anchor: 'center' }).setLngLat([p.lng, p.lat]).addTo(this.map);
+    });
   }
 
   // ---------- block risk ----------
@@ -415,9 +463,9 @@ export class MapController {
   setRiskMode(mode: 'flat' | '3d' | 'none', opts: { faint?: boolean } = {}) {
     this.riskMode = mode;
     this.riskFaint = opts.faint === true;
-    this.show('cr-risk-fill', mode === 'flat');
-    this.show('cr-risk-3d', mode === '3d');
-    this.buildingsHidden.columns = mode === '3d';
+    this.show('cr-risk-fill', mode === 'flat' && this.crimeShown);
+    this.show('cr-risk-3d', mode === '3d' && this.crimeShown);
+    this.buildingsHidden.columns = mode === '3d' && this.crimeShown;
     this.applyBuildings();
     this.whenReady(() => this.applyRiskOpacity());
   }

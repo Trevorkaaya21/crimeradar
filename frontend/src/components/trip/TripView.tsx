@@ -7,7 +7,8 @@ import { useTripRunner, type TripPlan, type TripProgress } from '../../hooks/use
 import type { DangerAlerts } from '../../lib/danger';
 import { useApp } from '../../context';
 import { Icon, LevelBadge, MODE_ICON } from '../ui';
-import { speak, stopSpeaking } from '../../lib/speech';
+import { kokoroStatus } from '../../lib/kokoro';
+import { speak, type Speaking } from '../../lib/speech';
 import type { RouteStep } from '../../lib/osrm';
 import NavChip from './NavChip';
 import { Floating } from '../ui';
@@ -20,8 +21,13 @@ const said = (step: RouteStep, toName: string) => (step.type === 'arrive' ? `arr
 
 function useSpokenDirections(plan: TripPlan, progress: TripProgress | null, muted: boolean) {
   const done = useRef(new Set<string>());
+  // Only the trip's own line is stopped (never Juno's), and only when her voice is already there: directions never
+  // start the voice download (up to 326 MB, which could run out a phone's memory or its data).
+  const line = useRef<Speaking | null>(null);
+  const say = (text: string) => { if (kokoroStatus() === 'ready') line.current = speak(text, { onEnd: () => { line.current = null; }, load: false }); };
   useEffect(() => { done.current = new Set(); }, [plan]);
-  useEffect(() => () => stopSpeaking(), []);
+  useEffect(() => () => { line.current?.cancel(); }, []);
+  useEffect(() => { if (muted) line.current?.cancel(); }, [muted]);
   useEffect(() => {
     if (muted || !progress || progress.arrived || progress.waiting) return;
     const step = progress.nextStep;
@@ -31,17 +37,17 @@ function useSpokenDirections(plan: TripPlan, progress: TripProgress | null, mute
     // A simulated trip runs fast: only the call at the turn, so the voice keeps up.
     if (!plan.simulate && d <= EARLY_M && d > NOW_M + 40 && !done.current.has(`${id}:early`)) {
       done.current.add(`${id}:early`);
-      speak(`In ${Math.round(d / 10) * 10} meters, ${said(step, plan.to.name)}.`, { onEnd: () => undefined });
+      say(`In ${Math.round(d / 10) * 10} meters, ${said(step, plan.to.name)}.`);
     } else if (d <= NOW_M && !done.current.has(`${id}:now`)) {
       done.current.add(`${id}:now`);
       const text = said(step, plan.to.name);
-      speak(`${text.charAt(0).toUpperCase()}${text.slice(1)}.`, { onEnd: () => undefined });
+      say(`${text.charAt(0).toUpperCase()}${text.slice(1)}.`);
     }
   }, [plan, progress, muted]);
   useEffect(() => {
     if (progress?.arrived && !done.current.has('arrived') && !muted) {
       done.current.add('arrived');
-      speak(`You have arrived at ${plan.to.name}.`, { onEnd: () => undefined });
+      say(`You have arrived at ${plan.to.name}.`);
     }
   }, [plan, progress?.arrived, muted]);
 }
@@ -74,7 +80,6 @@ export default function TripView({ plan, danger, onExit }: { plan: TripPlan; dan
   const toggleMute = () => {
     const m = !muted;
     setMuted(m);
-    if (m) stopSpeaking();
     try { localStorage.setItem(MUTE_KEY, m ? '1' : '0'); } catch { /* private window */ }
   };
   useSpokenDirections(plan, progress, muted);

@@ -319,7 +319,7 @@ export default function DirectionsView({ dir, setDir, onStart, hazard }: Props) 
               <RouteCard key={r.id} route={r} plan={plan} selected={i === selected} onSelect={() => setSelected(i)}
                 onStart={(simulate) => onStart({ route: r, plan, simulate, dir })} />
             ))}
-            <LeaveTimeline trip={{ from: from!, to: to!, mode, leaveAt, preference }} selectedMinutes={routes[selected]?.minutes ?? null}
+            <LeaveTimeline trip={{ from: from!, to: to!, mode, leaveAt, preference }} selectedMinutes={routes[selected]?.minutes ?? null} selectedId={routes[selected]?.id ?? null}
               currentLeaveAt={plan.departure.at} onPick={setLeaveAt} />
             <DataNotes notes={plan.dataNotes} />
           </>

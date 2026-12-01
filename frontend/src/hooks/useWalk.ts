@@ -169,9 +169,15 @@ export function useWalk({ onFix }: { onFix: (p: LatLng & { accuracyM?: number; p
         if (p.coords.accuracy > FUZZY_M) return;
         if (!lastMove || distM(lastMove, here) >= MOVE_M) { lastMove = here; send({ type: 'moved', at }); }
         const d = destRef.current;
-        if (d && distM(here, d) <= ARRIVE_M) send({ type: 'end', at, reason: 'arrived' });
+        // Arriving ends a calm walk only: it never silences a check-in that is waiting or an alert that is sounding.
+        if (d && distM(here, d) <= ARRIVE_M && stateRef.current.phase === 'active') send({ type: 'end', at, reason: 'arrived' });
       },
-      () => { setTracking('off'); send({ type: 'untracked', at: Date.now() }); },
+      (err) => {
+        // Only a refusal turns tracking off. A timeout (a still phone may report nothing for a while) or a moment
+        // without a fix keeps the "stopped moving" check working.
+        if (err.code !== 1) return;
+        setTracking('off'); send({ type: 'untracked', at: Date.now() });
+      },
       { enableHighAccuracy: true, maximumAge: 5000, timeout: 30000 },
     );
     return () => navigator.geolocation.clearWatch(id);
@@ -210,12 +216,10 @@ export function useWalk({ onFix }: { onFix: (p: LatLng & { accuracyM?: number; p
 
   const sos = useCallback(() => {
     alarm.prime();
-    if (!isRunning(stateRef.current)) {
-      // A stand-alone SOS always uses the person's own people, never the practice ones.
-      rulesRef.current = rulesFor(false, prefs);
-      setPractice(false);
-      setDest(null);
-    }
+    // Help is real, always: it uses the person's own people, even in the middle of a practice walk.
+    rulesRef.current = rulesFor(false, prefs);
+    setPractice(false);
+    if (!isRunning(stateRef.current)) setDest(null);
     send({ type: 'sos', at: Date.now() });
   }, [alarm, prefs, send]);
 

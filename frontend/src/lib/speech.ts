@@ -44,47 +44,54 @@ export function sentences(text: string): string[] {
 
 export interface Speaking { cancel: () => void }
 
-/** The Kokoro line playing now, so stopSpeaking() can stop it too. */
-let current: KokoroSpeaking | null = null;
+/** The line playing now (one voice at a time), and how to tell its owner it is over if another line cuts it off. */
+let current: { kokoro: KokoroSpeaking | null; cutOff: () => void } | null = null;
 
 /**
- * Say `text` out loud in Juno's voice. `onEnd` runs when she is done (not when it is cancelled). When her voice is not
- * ready yet (or cannot run here), nothing is heard: `onEnd` runs at once, so she answers in writing, and the voice
- * starts loading so it is ready for the next line.
+ * Say `text` out loud in Juno's voice. `onEnd` runs when she is done, or when another line cuts this one off (so the
+ * owner, a call for example, never waits for a line that will not finish). It does not run on the owner's own cancel.
+ * When her voice is not ready yet (or cannot run here), nothing is heard and `onEnd` runs at once. `load: false` never
+ * starts the voice download (the trip's spoken directions only speak when the voice is already there).
  */
-export function speak(text: string, o: { onStart?: () => void; onEnd: () => void; onWord?: () => void }): Speaking {
+export function speak(text: string, o: { onStart?: () => void; onEnd: () => void; onWord?: () => void; load?: boolean }): Speaking {
   let over = false;
-  const finish = () => { if (!over) { over = true; o.onEnd(); } };
+  const finish = () => { if (!over) { over = true; if (current?.cutOff === finish) current = null; o.onEnd(); } };
   if (silent()) {
     // No sound: a pretend speech of about the right length, so the robot still "talks".
     o.onStart?.();
     const t = window.setTimeout(finish, Math.min(5200, 500 + text.length * 38));
     return { cancel: () => { window.clearTimeout(t); over = true; } };
   }
-  stopSpeaking();
-  let k: KokoroSpeaking | null = null;
+  // Another line is playing: stop it, and tell its owner it ended.
+  const before = current;
+  current = null;
+  before?.kokoro?.cancel();
+  before?.cutOff();
+  const mine = { kokoro: null as KokoroSpeaking | null, cutOff: finish };
+  current = mine;
   const go = () => {
     if (over) return;
     if (kokoroStatus() !== 'ready') { finish(); return; } // not ready or cannot run: she answers in writing
-    k = kokoroSpeak(sentences(text), { onStart: () => o.onStart?.(), onEnd: finish, onFail: finish });
-    current = k;
+    mine.kokoro = kokoroSpeak(sentences(text), { onStart: () => o.onStart?.(), onEnd: finish, onFail: finish });
   };
   if (kokoroStatus() === 'ready') go();
-  else if (kokoroStatus() === 'failed') queueMicrotask(finish);
+  else if (kokoroStatus() === 'failed' || o.load === false) queueMicrotask(finish);
   else {
     // Starting up (a few seconds from the browser's cache): wait a little for her voice before answering in writing.
     const waited = new Promise((r) => window.setTimeout(r, VOICE_WAIT_MS));
     void Promise.race([loadKokoro(), waited]).then(go);
   }
-  return { cancel: () => { over = true; k?.cancel(); } };
+  return { cancel: () => { over = true; mine.kokoro?.cancel(); if (current === mine) current = null; } };
 }
 
 /** How long a line waits for Juno's voice to finish starting before she answers in writing instead. */
 const VOICE_WAIT_MS = 8000;
 
+/** Stop whatever is playing (its owner is not told: the caller is the one who stops it). */
 export function stopSpeaking() {
-  current?.cancel();
+  const c = current;
   current = null;
+  c?.kokoro?.cancel();
 }
 
 // ---------- The ear: listening like a phone call ----------

@@ -284,7 +284,7 @@ export interface TripPlan {
 }
 
 export interface TimelinePoint { leaveAt: string; label: string; exposure: number | null; score: number | null; level: RouteLevel | null }
-export interface Timeline { lens: Lens; routes: { index: number; minutes: number; points: TimelinePoint[] }[] }
+export interface Timeline { lens: Lens; recommendedId?: string | null; routes: { id?: string; index: number; minutes: number; points: TimelinePoint[] }[] }
 
 // ---------------------------------------------------------------- parking
 

@@ -77,6 +77,7 @@ export function useTripRunner(plan: TripPlan | null, danger: DangerAlerts): Trip
     let watchId: number | null = null;
     let stopped = false;
     let following = true;
+    let warnedOutside = false;
     alerts.reset();
 
     const measure = (pos: Pt, d: number, offRoute: boolean, waiting = false): TripProgress => {
@@ -153,7 +154,8 @@ export function useTripRunner(plan: TripPlan | null, danger: DangerAlerts): Trip
       watchId = navigator.geolocation.watchPosition((p) => {
         if (stopped || arrived) return;
         const pos: Pt = [p.coords.latitude, p.coords.longitude];
-        if (!plan.survival && !inSeattle(pos[0], pos[1])) {
+        if (!plan.survival && !inSeattle(pos[0], pos[1]) && !warnedOutside) {
+          warnedOutside = true; // once per trip: the toast restarted on every GPS fix and never went away
           live.current.toast('You are outside Seattle, so live danger alerts are paused. Use Simulate to see them.', { duration: 7000 });
         }
         const { along, off } = project(coords, acc, pos);

@@ -1,10 +1,11 @@
 // The map tools: one small stack at the top right, under the Help and You buttons.
 // Layers (a menu), 3D, my location, and zoom. Nothing else about the map is scattered around the screen.
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useApp } from '../context';
 import { setExplore, useExplore, type LayerKey } from '../lib/exploreStore';
 import { closeLayer, toggleLayer, useLayer, useReturnFocus } from '../lib/layerStore';
+import type { ThemeMode } from '../lib/map/controller';
 import { SATELLITE_AVAILABLE } from '../lib/map/style';
 import type { View } from '../lib/nav';
 import { Floating, Icon } from './ui';
@@ -41,6 +42,12 @@ export default function MapTools({ view, showAreas, onShowAreas, showPlaces, onS
     document.addEventListener('pointerdown', away);
     return () => document.removeEventListener('pointerdown', away);
   }, [open]);
+
+  // The map's own choices: crime hotspots on or off, and the look (auto follows the hour shown).
+  const [crimeShown, setCrimeShown] = useState(() => ctrl.crimeShown);
+  const [theme, setTheme] = useState<ThemeMode>(() => ctrl.themeMode);
+  const toggleCrime = (on: boolean) => { ctrl.setCrimeShown(on); setCrimeShown(on); };
+  const pickTheme = (m: ThemeMode) => { ctrl.setThemeMode(m); setTheme(m); };
 
   const pickLayer = (l: LayerKey) => {
     setExplore({ layer: l });
@@ -82,7 +89,21 @@ export default function MapTools({ view, showAreas, onShowAreas, showPlaces, onS
                 <div className="pop-sep" />
               </>
             )}
+            <p className="pop-title">Appearance</p>
+            <div className="seg" role="radiogroup" aria-label="Appearance">
+              {([['auto', 'Auto', 'follows the hour'], ['day', 'Day', 'light map'], ['night', 'Night', 'dark map']] as [ThemeMode, string, string][]).map(([k, t, sub]) => (
+                <label key={k}>
+                  <input type="radio" name="map-theme" value={k} checked={theme === k} onChange={() => pickTheme(k)} />
+                  <span>{t}<small>{sub}</small></span>
+                </label>
+              ))}
+            </div>
+            <div className="pop-sep" />
             <p className="pop-title">On the map</p>
+            <label className="pop-row">
+              <span>Crime hotspots<small>{crimeShown ? 'Crime blocks, alert and hazard areas' : 'Hidden for a clean map; scores and alerts still work'}</small></span>
+              <span className="toggle"><input type="checkbox" checked={crimeShown} onChange={(e) => toggleCrime(e.target.checked)} /><span /></span>
+            </label>
             <label className="pop-row">
               <span>Alert areas<small>Official warning zones</small></span>
               <span className="toggle"><input type="checkbox" checked={showAreas} onChange={(e) => onShowAreas(e.target.checked)} /><span /></span>
