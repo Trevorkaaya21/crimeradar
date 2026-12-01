@@ -1,16 +1,14 @@
-// Juno's natural voice: Kokoro-82M (Apache-2.0), run on the person's own device with kokoro-js. Free, no account and no
-// key, and no text leaves the device: only the model files are downloaded, once, from Hugging Face (326 MB with a
-// graphics chip, 92 MB without, then kept in the browser's cache). Until the model is ready, or where it cannot run fast enough, Juno uses
-// the device's own voice (lib/speech.ts).
+// Juno's voice: Kokoro-82M (Apache-2.0), run on the person's own device with kokoro-js. It is her only voice. Free, no
+// account and no key, and no text leaves the device: only the model files are downloaded, once, from Hugging Face (326 MB
+// with a graphics chip, 92 MB without), then kept in the browser's cache. Until it is ready, Juno answers in writing.
 //
 // Kokoro is loaded with a dynamic import, so the app's first load does not grow.
 
-export type KokoroStatus = 'off' | 'loading' | 'ready' | 'failed' | 'slow';
+export type KokoroStatus = 'off' | 'loading' | 'ready' | 'failed';
 
 const MODEL = 'onnx-community/Kokoro-82M-v1.0-ONNX';
 /** "Heart": the voice the Kokoro authors grade highest (an American woman's voice). */
 export const KOKORO_VOICE = 'af_heart';
-const ENGINE_KEY = 'crimeradar.juno.engine';
 
 interface RawAudioLike { audio: Float32Array; sampling_rate: number }
 interface TtsLike { generate: (text: string, o: { voice: string; speed?: number }) => Promise<RawAudioLike> }
@@ -32,28 +30,6 @@ export function kokoroSupported(): boolean {
   return typeof window !== 'undefined' && typeof WebAssembly === 'object' && ('AudioContext' in window || 'webkitAudioContext' in window);
 }
 
-/**
- * Should Juno use the natural voice? The person's own choice wins. Otherwise: yes on a laptop or desktop, and no on a
- * phone (a download of 100 MB or more on mobile data, and a phone may be too slow to speak without gaps). Phones can
- * turn it on.
- */
-export function naturalWanted(): boolean {
-  if (!kokoroSupported()) return false;
-  try {
-    const saved = localStorage.getItem(ENGINE_KEY);
-    if (saved === 'natural') return true;
-    if (saved === 'device') return false;
-  } catch { /* private window */ }
-  const coarse = window.matchMedia?.('(pointer: coarse)').matches ?? false;
-  const memory = (navigator as Navigator & { deviceMemory?: number }).deviceMemory;
-  return !coarse && (memory === undefined || memory >= 4);
-}
-export function setNaturalWanted(on: boolean) {
-  try { localStorage.setItem(ENGINE_KEY, on ? 'natural' : 'device'); } catch { /* private window */ }
-  if (on) void loadKokoro();
-  tell();
-}
-
 type Backend = { device: 'webgpu' | 'wasm'; dtype: 'fp16' | 'fp32' | 'q8'; mb: number };
 let backend: Backend | null = null;
 /** The size of the download for this device, in MB (once known). */
@@ -62,8 +38,12 @@ export const kokoroDownloadMb = () => backend?.mb ?? 326;
 /**
  * The fastest clean way this device can run Kokoro. The graphics chip (WebGPU, full precision) speaks about 10 times
  * faster than real time. Without WebGPU, the CPU (WebAssembly, one thread on a static site, the 8-bit model) is used,
- * which can be slower than real time: `loadKokoro` checks that and keeps the device voice when it is too slow.
+ * which can be slower than real time: `loadKokoro` checks that, and then whole lines are made before they play (a longer
+ * pause before she speaks, but no gaps inside a line).
  */
+/** True on a device that makes speech slower than it plays: Juno then prepares the whole line before she speaks. */
+let prebuffer = false;
+
 async function chooseBackend(): Promise<Backend> {
   const gpu = (navigator as Navigator & { gpu?: { requestAdapter: () => Promise<{ features: Set<string> } | null> } }).gpu;
   if (gpu) {
@@ -104,16 +84,12 @@ export function loadKokoro(): Promise<TtsLike | null> {
       const test = await engine.generate('Hi, I am here with you.', { voice: KOKORO_VOICE });
       const took = (performance.now() - t0) / 1000;
       const length = test.audio.length / test.sampling_rate;
-      if (backend.device === 'wasm' && took > length * 0.8) {
-        console.info(`Juno: the natural voice is too slow on this device (${took.toFixed(1)} s for ${length.toFixed(1)} s); using the device voice.`);
-        status = 'slow'; tell();
-        return null;
-      }
+      prebuffer = took > length * 0.8;
       tts = engine;
       status = 'ready'; progress = 100; tell();
       return tts;
     } catch (e) {
-      console.warn('Juno: the natural voice could not load; using the device voice.', e);
+      console.warn('Juno: her voice could not load here; she answers in writing.', e);
       status = 'failed'; loading = null; tell();
       return null;
     }
@@ -161,13 +137,17 @@ export function kokoroSpeak(parts: string[], o: { onStart?: () => void; onEnd: (
   let at = 0; // when the next sentence starts, in AudioContext time
   let started = false;
 
+  const make = (text: string) => engine.generate(text, { voice: KOKORO_VOICE, speed: 1 });
   void (async () => {
+    // A slow device makes the whole line first, so the sentences play without gaps.
+    const ready = prebuffer ? parts.map((p) => make(p)) : null;
     for (let i = 0; i < parts.length; i += 1) {
       let out: RawAudioLike;
       try {
-        out = await engine.generate(parts[i], { voice: KOKORO_VOICE, speed: 1 });
+        out = ready ? await ready[i] : await make(parts[i]);
+        if (ready && i === 0) await Promise.all(ready);
       } catch (e) {
-        console.warn('Juno: natural voice failed mid-line; using the device voice.', e);
+        console.warn('Juno: her voice failed mid-line.', e);
         if (!cancelled) o.onFail(parts.slice(i));
         return;
       }

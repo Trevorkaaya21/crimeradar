@@ -1,6 +1,8 @@
-// Speech for Juno: her voice (speechSynthesis) and the person's voice (SpeechRecognition).
-// Both are the browser's own services. Chrome and Edge send what the person says to their speech service to turn it into
-// text. CrimeRadar saves nothing. The person can always type instead.
+// Speech for Juno: her voice (Kokoro, made on this device, lib/kokoro.ts) and the person's voice (the browser's
+// SpeechRecognition). Chrome and Edge send what the person says to their speech service to turn it into text.
+// CrimeRadar saves nothing. The person can always type instead.
+// Juno has one voice only, the natural one. Until it is ready (the first time, while it downloads), or on a device that
+// cannot run it, she answers in writing: never in a robotic device voice.
 // A page can mute everything with `window.__junoSilent = true` (tests do this): Juno then "speaks" for a short time
 // without a sound, so the screen behaves the same, and the microphone is off. A test can put a fake ear in
 // `window.__junoEar` (a SpeechRecognition look-alike): it is used even when the page is silent.
@@ -15,7 +17,7 @@ export interface Recognition {
 }
 export type RecognitionCtor = new () => Recognition;
 
-import { kokoroSpeak, kokoroStatus, loadKokoro, naturalWanted, type KokoroSpeaking } from './kokoro.ts';
+import { kokoroSpeak, kokoroStatus, kokoroSupported, loadKokoro, type KokoroSpeaking } from './kokoro.ts';
 
 const w = (): Window & { __junoSilent?: boolean; __junoEar?: RecognitionCtor; SpeechRecognition?: RecognitionCtor; webkitSpeechRecognition?: RecognitionCtor } =>
   (typeof window === 'undefined' ? {} : window) as never;
@@ -27,87 +29,12 @@ const silent = () => {
 /** The speech recognizer to use, or undefined where the browser has none (Firefox) or the page is silent. */
 const ear = (): RecognitionCtor | undefined => w().__junoEar ?? (silent() ? undefined : w().SpeechRecognition || w().webkitSpeechRecognition);
 
-export const canSpeak = () => typeof window !== 'undefined' && ('speechSynthesis' in window || silent());
+export const canSpeak = () => typeof window !== 'undefined' && (kokoroSupported() || silent());
 export const canListen = () => typeof window !== 'undefined' && !!ear();
 
-// ---------- The voice: the most natural one the device has ----------
-//
-// Browsers mix a few very natural voices with many robotic ones. The best, by how they sound:
-//   Apple "(Premium)" and "(Enhanced)" voices, Edge "Online (Natural)" voices, Google's network voices, Android's Google TTS.
-// The worst are Apple's novelty and Eloquence voices (Albert, Bubbles, Fred, Grandma…), "compact" voices and eSpeak.
-// Juno is a she, so a woman's voice ranks a little higher. The person can also pick a voice herself (saved in this browser).
+// ---------- The voice ----------
 
-export interface VoiceLike { name: string; lang: string; voiceURI?: string; localService?: boolean }
-
-const NOVELTY = /\b(albert|bad news|bahh|bells|boing|bubbles|cellos|good news|jester|organ|superstar|trinoids|whisper|wobble|zarvox|junior|ralph|fred|kathy|grandma|grandpa|rocko|eddy|flo|reed|sandy|shelley|hysterical|deranged)\b/i;
-const WOMAN = /\b(aria|jenny|michelle|ana|emma|ava|allison|samantha|susan|zoe|noelle|joanna|salli|kendra|kimberly|libby|sonia|maisie|natasha|karen|moira|tessa|serena|fiona|veena|female|zira|hazel|catherine|nicky|sara|nora)\b/i;
-const MAN = /\b(guy|davis|christopher|eric|roger|steffan|andrew|brian|david|mark|alex|daniel|tom|evan|nathan|aaron|arthur|oliver|george|ryan|thomas|male)\b/i;
-
-/** How natural a voice sounds, as a score: higher is better. Not English is never used. */
-export function voiceScore(v: VoiceLike): number {
-  const name = v.name;
-  if (!/^en([-_]|$)/i.test(v.lang)) return -1000;
-  let s = /^en[-_]US/i.test(v.lang) ? 40 : 25;
-  if (NOVELTY.test(name) && !/\((enhanced|premium)\)/i.test(name)) s -= 200;
-  if (/espeak/i.test(name)) s -= 100;
-  if (/compact/i.test(name)) s -= 20;
-  if (/\(premium\)/i.test(name)) s += 60;
-  else if (/\bnatural\b/i.test(name)) s += 55;
-  else if (/\bneural\b/i.test(name)) s += 50;
-  else if (/\(enhanced\)/i.test(name)) s += 45;
-  else if (/^google\b/i.test(name)) s += 35;
-  else if (/-x-[a-z]{3}-(network|local)$/i.test(v.voiceURI ?? '') || /^english \(/i.test(name)) s += 30; // Android Google TTS
-  else if (/\bonline\b/i.test(name)) s += 30;
-  if (/\bdesktop\b/i.test(name)) s -= 5; // Windows' old voices
-  if (WOMAN.test(name) || /^google us english$/i.test(name)) s += 8;
-  else if (MAN.test(name)) s -= 6;
-  return s;
-}
-
-/** English voices from the most to the least natural. */
-export function rankVoices<V extends VoiceLike>(voices: readonly V[]): V[] {
-  return voices.filter((v) => voiceScore(v) > -100).sort((a, b) => voiceScore(b) - voiceScore(a));
-}
-
-/** A score from which a voice sounds natural (a Premium, Enhanced, Natural or Google voice). */
-const NATURAL = 70;
-const CHOICE_KEY = 'crimeradar.juno.voiceuri';
-const readChoice = () => { try { return localStorage.getItem(CHOICE_KEY); } catch { return null; } };
-
-/** The voices to offer in a menu: the most natural first. */
-export function voiceMenu(): { id: string; label: string; natural: boolean }[] {
-  if (typeof window === 'undefined' || !('speechSynthesis' in window)) return [];
-  return rankVoices(window.speechSynthesis.getVoices()).slice(0, 12).map((v) => ({
-    id: v.voiceURI,
-    label: `${v.name.replace(/^Microsoft /, '').replace(/ Online \(Natural\)/, ' (Natural)')} · ${v.lang}`,
-    natural: voiceScore(v) >= NATURAL,
-  }));
-}
-/** The voice the person picked (its id), or '' for "the most natural one". */
-export const voiceChoice = () => readChoice() ?? '';
-export function setVoiceChoice(id: string) {
-  try { if (id) localStorage.setItem(CHOICE_KEY, id); else localStorage.removeItem(CHOICE_KEY); } catch { /* private window */ }
-  chosen = null;
-}
-/** Run `fn` when the browser's list of voices changes (some load late). Returns an unsubscribe function. */
-export function onVoicesChanged(fn: () => void): () => void {
-  if (typeof window === 'undefined' || !('speechSynthesis' in window)) return () => undefined;
-  window.speechSynthesis.addEventListener?.('voiceschanged', fn);
-  return () => window.speechSynthesis.removeEventListener?.('voiceschanged', fn);
-}
-
-let chosen: SpeechSynthesisVoice | null = null;
-
-function pickVoice(): SpeechSynthesisVoice | null {
-  if (chosen) return chosen;
-  const voices = window.speechSynthesis.getVoices();
-  if (!voices.length) return null;
-  const want = readChoice();
-  chosen = (want && voices.find((v) => v.voiceURI === want)) || rankVoices(voices)[0] || null;
-  return chosen;
-}
-
-/** Split a line into sentences: short utterances sound more natural and avoid Chrome cutting long ones off. */
+/** Split a line into sentences: Kokoro makes one while the one before it plays, so long lines start quickly. */
 export function sentences(text: string): string[] {
   const parts = text.match(/[^.!?]+(?:[.!?]+["')\]]*|$)/g)?.map((p) => p.trim()).filter(Boolean) ?? [];
   return parts.length ? parts : [text];
@@ -115,75 +42,47 @@ export function sentences(text: string): string[] {
 
 export interface Speaking { cancel: () => void }
 
-/** Say `text` out loud. `onEnd` runs when she is done (or when it is cancelled by a new call). `onWord` runs at each word. */
+/** The Kokoro line playing now, so stopSpeaking() can stop it too. */
+let current: KokoroSpeaking | null = null;
+
+/**
+ * Say `text` out loud in Juno's voice. `onEnd` runs when she is done (not when it is cancelled). When her voice is not
+ * ready yet (or cannot run here), nothing is heard: `onEnd` runs at once, so she answers in writing, and the voice
+ * starts loading so it is ready for the next line.
+ */
 export function speak(text: string, o: { onStart?: () => void; onEnd: () => void; onWord?: () => void }): Speaking {
   let over = false;
   const finish = () => { if (!over) { over = true; o.onEnd(); } };
-  if (silent() || !('speechSynthesis' in window)) {
+  if (silent()) {
     // No sound: a pretend speech of about the right length, so the robot still "talks".
     o.onStart?.();
     const t = window.setTimeout(finish, Math.min(5200, 500 + text.length * 38));
     return { cancel: () => { window.clearTimeout(t); over = true; } };
   }
   stopSpeaking();
-  const parts = sentences(text);
-  // The natural voice (Kokoro) when it is wanted and ready; it starts loading the first time it is wanted.
-  if (naturalWanted()) {
-    if (kokoroStatus() === 'ready') {
-      let fallback: Speaking | null = null;
-      const k = kokoroSpeak(parts, {
-        onStart: () => o.onStart?.(),
-        onEnd: finish,
-        onFail: (rest) => { if (!over) fallback = deviceSpeak(rest, { onStart: o.onStart, onWord: o.onWord, onEnd: finish }); },
-      });
-      current = k;
-      return { cancel: () => { over = true; k.cancel(); fallback?.cancel(); } };
-    }
-    if (kokoroStatus() === 'off') void loadKokoro();
+  let k: KokoroSpeaking | null = null;
+  const go = () => {
+    if (over) return;
+    if (kokoroStatus() !== 'ready') { finish(); return; } // not ready or cannot run: she answers in writing
+    k = kokoroSpeak(sentences(text), { onStart: () => o.onStart?.(), onEnd: finish, onFail: finish });
+    current = k;
+  };
+  if (kokoroStatus() === 'ready') go();
+  else if (kokoroStatus() === 'failed') queueMicrotask(finish);
+  else {
+    // Starting up (a few seconds from the browser's cache): wait a little for her voice before answering in writing.
+    const waited = new Promise((r) => window.setTimeout(r, VOICE_WAIT_MS));
+    void Promise.race([loadKokoro(), waited]).then(go);
   }
-  const d = deviceSpeak(parts, { onStart: o.onStart, onWord: o.onWord, onEnd: finish });
-  return { cancel: () => { over = true; d.cancel(); } };
+  return { cancel: () => { over = true; k?.cancel(); } };
 }
 
-/** The device's own voice, one sentence at a time. */
-function deviceSpeak(parts: string[], o: { onStart?: () => void; onEnd: () => void; onWord?: () => void }): Speaking {
-  let over = false;
-  const finish = () => { if (!over) { over = true; o.onEnd(); } };
-  const synth = window.speechSynthesis;
-  synth.cancel();
-  const voice = pickVoice();
-  const natural = !!voice && voiceScore(voice) >= NATURAL;
-  let started = false;
-  parts.forEach((part, i) => {
-    const u = new SpeechSynthesisUtterance(part);
-    if (voice) { u.voice = voice; u.lang = voice.lang; } else u.lang = 'en-US';
-    // Natural voices sound best as they are; a robotic one is a touch slower, never pitched up.
-    u.rate = natural ? 1 : 0.95;
-    u.pitch = 1;
-    u.onstart = () => { if (!started) { started = true; o.onStart?.(); } };
-    u.onboundary = () => o.onWord?.();
-    if (i === parts.length - 1) u.onend = finish;
-    u.onerror = (e) => {
-      const why = (e as SpeechSynthesisErrorEvent).error;
-      if (why !== 'interrupted' && why !== 'canceled' && !over) { synth.cancel(); finish(); }
-    };
-    synth.speak(u);
-  });
-  return { cancel: () => { over = true; synth.cancel(); } };
-}
-
-/** The Kokoro line playing now, so stopSpeaking() can stop it too. */
-let current: KokoroSpeaking | null = null;
+/** How long a line waits for Juno's voice to finish starting before she answers in writing instead. */
+const VOICE_WAIT_MS = 8000;
 
 export function stopSpeaking() {
   current?.cancel();
   current = null;
-  if (typeof window !== 'undefined' && 'speechSynthesis' in window) window.speechSynthesis.cancel();
-}
-
-// Some browsers load their voices late.
-if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-  window.speechSynthesis.addEventListener?.('voiceschanged', () => { chosen = null; });
 }
 
 // ---------- The ear: listening like a phone call ----------

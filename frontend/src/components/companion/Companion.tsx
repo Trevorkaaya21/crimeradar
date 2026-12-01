@@ -3,8 +3,7 @@
 
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { openLayer } from '../../lib/layerStore';
-import { kokoroDownloadMb, kokoroProgress, kokoroStatus, kokoroSupported, loadKokoro, naturalWanted, onKokoro, setNaturalWanted } from '../../lib/kokoro';
-import { onVoicesChanged, setVoiceChoice, voiceChoice, voiceMenu } from '../../lib/speech';
+import { kokoroDownloadMb, kokoroProgress, kokoroStatus, loadKokoro, onKokoro } from '../../lib/kokoro';
 import { Icon } from '../ui';
 import JunoAvatar from './JunoAvatar';
 import type { Juno } from './useCompanion';
@@ -15,56 +14,21 @@ const clock = (ms: number) => {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 };
 
-/** Pick Juno's voice: the natural voice (Kokoro, made on this device), the best voice the device has, or any English one. */
-function VoicePicker() {
-  const [menu, setMenu] = useState(voiceMenu);
-  const [pick, setPick] = useState(voiceChoice);
-  const [natural, setNatural] = useState(naturalWanted);
+/** A note about Juno's voice while it gets ready (the first time it downloads), or when this device cannot run it. */
+function VoiceStatus() {
   const [, redraw] = useState(0);
-  useEffect(() => onVoicesChanged(() => setMenu(voiceMenu())), []);
   useEffect(() => onKokoro(() => redraw((n) => n + 1)), []);
-  // Get the natural voice ready as soon as Juno's talk is open, so her first lines can use it.
-  useEffect(() => { if (natural && kokoroStatus() === 'off') void loadKokoro(); }, [natural]);
-  const supported = kokoroSupported();
-  if (!menu.length && !supported) return null;
-  const choose = (id: string) => {
-    if (id === 'kokoro') { setNaturalWanted(true); setNatural(true); return; }
-    setNaturalWanted(false); setNatural(false);
-    setVoiceChoice(id); setPick(id);
-  };
+  useEffect(() => { if (kokoroStatus() === 'off') void loadKokoro(); }, []);
   const k = kokoroStatus();
-  const mac = /Mac/.test(navigator.platform) && !/iPhone|iPad/.test(navigator.userAgent);
-  const value = natural && supported ? 'kokoro' : menu.some((m) => m.id === pick) ? pick : '';
-  return (
-    <>
-      <label className="juno-voice">
-        <span>Voice</span>
-        <select value={value} onChange={(e) => choose(e.target.value)} aria-label="Juno's voice">
-          {supported && <option value="kokoro">★ Natural voice (free, made on this device)</option>}
-          {!!menu.length && <option value="">This device's best voice ({menu[0].label.split(' · ')[0]})</option>}
-          {menu.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
-        </select>
-      </label>
-      {natural && k === 'loading' && (
-        <p className="hint juno-note" role="status">
-          Getting the natural voice ready: {kokoroProgress()}% (about {kokoroDownloadMb()} MB, the first time only). Until then Juno uses this device's voice.
-        </p>
-      )}
-      {natural && k === 'failed' && (
-        <p className="hint juno-note" role="status">The natural voice could not load here, so Juno uses this device's voice.</p>
-      )}
-      {natural && k === 'slow' && (
-        <p className="hint juno-note" role="status">This device is too slow for the natural voice to talk without pauses, so Juno uses its own voice.</p>
-      )}
-      {!natural && !!menu.length && !menu[0].natural && (
-        <p className="hint juno-note">
-          {supported ? 'For a voice that sounds like a person, pick "Natural voice". ' : 'This device has no natural voice yet. '}
-          {!supported && (mac ? 'On a Mac, add one free in System Settings › Accessibility › Spoken Content › System voice › Manage Voices (pick a "Premium" English voice), then reload.'
-            : 'Chrome and Edge have natural voices built in; Edge has the most natural ones.')}
-        </p>
-      )}
-    </>
-  );
+  if (k === 'loading') {
+    return (
+      <p className="hint juno-note" role="status">
+        Getting Juno's voice ready: {kokoroProgress()}% (about {kokoroDownloadMb()} MB, the first time only). Until then she answers in writing.
+      </p>
+    );
+  }
+  if (k === 'failed') return <p className="hint juno-note" role="status">Juno's voice cannot run in this browser, so she answers in writing.</p>;
+  return null;
 }
 
 /** What the line under her name says: where the call is right now. */
@@ -221,7 +185,7 @@ export default function Companion({ juno }: { juno: Juno }) {
         {!juno.breath && <button type="button" className="link" onClick={juno.breathe}>Breathe together</button>}
         <button type="button" className="link" onClick={juno.end}>End the talk</button>
       </div>
-      {juno.canSpeak && juno.prefs.voice && <VoicePicker />}
+      {juno.canSpeak && juno.prefs.voice && <VoiceStatus />}
       <p className="hint juno-note">
         Juno is a computer program, not a person. She cannot call anyone. In danger, call 911 or tap Help.
         {juno.canListen && ' On a call, your browser may send what you say to its speech service to turn it into words. CrimeRadar does not keep it. Juno stops listening while she talks, so headphones make the call clearer.'}

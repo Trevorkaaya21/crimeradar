@@ -78,11 +78,10 @@ The team principles are in the [root README](../README.md#principles-and-honest-
   Some browsers (Chrome, for example) process speech on the servers of their maker.
 - **Third parties the browser calls directly:** OpenFreeMap and AWS Terrain Tiles (map pictures), Photon and Nominatim (the names you type in a search box,
   with a bias to downtown Seattle, never your location), and the OSRM service of FOSSGIS (the walk to a safe place in a hazard).
-- **Juno's voice.** On a laptop or desktop, Juno speaks with Kokoro-82M (Apache-2.0), a natural voice made on your own device with kokoro-js.
+- **Juno's voice.** Juno has one voice: Kokoro-82M (Apache-2.0), a natural voice made on your own device with kokoro-js.
   No text leaves the device. The model is downloaded once from Hugging Face the first time Juno talks (326 MB with a graphics chip,
-  92 MB without), then kept in the browser's cache. Until then, on phones, and where the device is too slow, Juno uses the device's
-  own voice: the most natural one it has (Apple Premium and Enhanced, Edge Natural and Google voices rank first). The voice menu under
-  the chat switches between them.
+  92 MB without), then kept in the browser's cache. Until it is ready, or in a browser that cannot run it, Juno answers in writing.
+  On a computer that makes speech slower than it plays, she prepares a whole line before she speaks, so there are no gaps.
 
 ## Folder map
 

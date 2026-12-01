@@ -4,7 +4,7 @@
 import { afterEach, beforeEach, describe, it, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { level } from '../src/lib/kokoro.ts';
-import { listenLive, rankVoices, sentences, turnPause, voiceScore, type LiveEar, type Recognition } from '../src/lib/speech.ts';
+import { listenLive, sentences, turnPause, type LiveEar, type Recognition } from '../src/lib/speech.ts';
 
 /** A look-alike of the browser's SpeechRecognition. The test plays the part of the speech engine. */
 class FakeRec implements Recognition {
@@ -203,20 +203,6 @@ describe('listenLive', () => {
 });
 
 describe('the voice', () => {
-  const v = (name: string, lang = 'en-US', voiceURI = name) => ({ name, lang, voiceURI });
-  it('ranks natural voices above robotic ones', () => {
-    const mac = [v('Albert'), v('Samantha'), v('Fred'), v('Ava (Premium)'), v('Zoe (Enhanced)'), v('Google US English'), v('Bubbles'), v('Eddy (English (US))')];
-    assert.deepEqual(rankVoices(mac).slice(0, 4).map((x) => x.name), ['Ava (Premium)', 'Zoe (Enhanced)', 'Google US English', 'Samantha']);
-  });
-  it('drops the novelty voices and every voice that is not English', () => {
-    const names = rankVoices([v('Bad News'), v('Zarvox'), v('Thomas', 'fr-FR'), v('Moira', 'en-IE')]).map((x) => x.name);
-    assert.deepEqual(names, ['Moira']);
-  });
-  it('prefers an Edge Natural voice and a woman\'s voice for Juno', () => {
-    const edge = [v('Microsoft David - English (United States)'), v('Microsoft Guy Online (Natural) - English (United States)'), v('Microsoft Aria Online (Natural) - English (United States)')];
-    assert.equal(rankVoices(edge)[0].name, 'Microsoft Aria Online (Natural) - English (United States)');
-    assert.ok(voiceScore(v('Microsoft Zira Desktop - English (United States)')) < voiceScore(v('Google US English')));
-  });
   it('splits a line into sentences', () => {
     assert.deepEqual(sentences('I am here. Take your time! Would you like to talk?'), ['I am here.', 'Take your time!', 'Would you like to talk?']);
     assert.deepEqual(sentences('No full stop'), ['No full stop']);
