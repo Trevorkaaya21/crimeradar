@@ -38,6 +38,23 @@ The first request can take about a minute. The app shows "Waking up the serverâ€
 If the API does not answer after the wake-up wait, the app uses the saved answers and says so in a note on the map.
 The saved answers are real answers from the API, recorded by `demo-ui/scripts/record_demo_data.py`. They are in `public/demo-data/`.
 
+## Install it on a phone or tablet
+
+CrimeRadar is an installable web app: once it is hosted (HTTPS), it can live on the home screen like an app, full screen,
+with its own icon. No app store, no Xcode, and nothing expires.
+
+| Device | How |
+|---|---|
+| iPhone, iPad | Open the site in **Safari**, tap **Share**, then **Add to Home Screen** |
+| Android | Open it in **Chrome**, tap **â‹®**, then **Install app** (or **Add to Home screen**) |
+| Mac, Windows | In **Chrome** or **Edge**, click the install icon at the right of the address bar |
+
+The pieces: `public/manifest.webmanifest` (name, colors, `display: standalone`), the icons in `public/icons/` (made from the
+radar mark; the maskable one keeps the mark inside Android's safe circle), the iOS tags in `index.html`, and `public/sw.js`.
+The service worker keeps only the app's own files, so the app opens without a connection. It never keeps answers from the
+CrimeRadar API, map tiles, search, routes or Juno's voice model. It runs in production builds only. To ship a change to people
+who installed the app, change nothing: hashed file names update themselves. Bump `CACHE` in `sw.js` only if you change how it caches.
+
 ## Test and build
 
 ```bash
