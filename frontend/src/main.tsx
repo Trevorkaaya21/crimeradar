@@ -13,6 +13,7 @@ import './styles/panel.css';
 import './styles/dial.css';
 import './styles/companion.css';
 import './styles/team.css';
+import './styles/sheet.css';
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
