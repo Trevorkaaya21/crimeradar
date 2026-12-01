@@ -28,24 +28,87 @@ const ear = (): RecognitionCtor | undefined => w().__junoEar ?? (silent() ? unde
 export const canSpeak = () => typeof window !== 'undefined' && ('speechSynthesis' in window || silent());
 export const canListen = () => typeof window !== 'undefined' && !!ear();
 
+// ---------- The voice: the most natural one the device has ----------
+//
+// Browsers mix a few very natural voices with many robotic ones. The best, by how they sound:
+//   Apple "(Premium)" and "(Enhanced)" voices, Edge "Online (Natural)" voices, Google's network voices, Android's Google TTS.
+// The worst are Apple's novelty and Eloquence voices (Albert, Bubbles, Fred, Grandma…), "compact" voices and eSpeak.
+// Juno is a she, so a woman's voice ranks a little higher. The person can also pick a voice herself (saved in this browser).
+
+export interface VoiceLike { name: string; lang: string; voiceURI?: string; localService?: boolean }
+
+const NOVELTY = /\b(albert|bad news|bahh|bells|boing|bubbles|cellos|good news|jester|organ|superstar|trinoids|whisper|wobble|zarvox|junior|ralph|fred|kathy|grandma|grandpa|rocko|eddy|flo|reed|sandy|shelley|hysterical|deranged)\b/i;
+const WOMAN = /\b(aria|jenny|michelle|ana|emma|ava|allison|samantha|susan|zoe|noelle|joanna|salli|kendra|kimberly|libby|sonia|maisie|natasha|karen|moira|tessa|serena|fiona|veena|female|zira|hazel|catherine|nicky|sara|nora)\b/i;
+const MAN = /\b(guy|davis|christopher|eric|roger|steffan|andrew|brian|david|mark|alex|daniel|tom|evan|nathan|aaron|arthur|oliver|george|ryan|thomas|male)\b/i;
+
+/** How natural a voice sounds, as a score: higher is better. Not English is never used. */
+export function voiceScore(v: VoiceLike): number {
+  const name = v.name;
+  if (!/^en([-_]|$)/i.test(v.lang)) return -1000;
+  let s = /^en[-_]US/i.test(v.lang) ? 40 : 25;
+  if (NOVELTY.test(name) && !/\((enhanced|premium)\)/i.test(name)) s -= 200;
+  if (/espeak/i.test(name)) s -= 100;
+  if (/compact/i.test(name)) s -= 20;
+  if (/\(premium\)/i.test(name)) s += 60;
+  else if (/\bnatural\b/i.test(name)) s += 55;
+  else if (/\bneural\b/i.test(name)) s += 50;
+  else if (/\(enhanced\)/i.test(name)) s += 45;
+  else if (/^google\b/i.test(name)) s += 35;
+  else if (/-x-[a-z]{3}-(network|local)$/i.test(v.voiceURI ?? '') || /^english \(/i.test(name)) s += 30; // Android Google TTS
+  else if (/\bonline\b/i.test(name)) s += 30;
+  if (/\bdesktop\b/i.test(name)) s -= 5; // Windows' old voices
+  if (WOMAN.test(name) || /^google us english$/i.test(name)) s += 8;
+  else if (MAN.test(name)) s -= 6;
+  return s;
+}
+
+/** English voices from the most to the least natural. */
+export function rankVoices<V extends VoiceLike>(voices: readonly V[]): V[] {
+  return voices.filter((v) => voiceScore(v) > -100).sort((a, b) => voiceScore(b) - voiceScore(a));
+}
+
+/** A score from which a voice sounds natural (a Premium, Enhanced, Natural or Google voice). */
+const NATURAL = 70;
+const CHOICE_KEY = 'crimeradar.juno.voiceuri';
+const readChoice = () => { try { return localStorage.getItem(CHOICE_KEY); } catch { return null; } };
+
+/** The voices to offer in a menu: the most natural first. */
+export function voiceMenu(): { id: string; label: string; natural: boolean }[] {
+  if (typeof window === 'undefined' || !('speechSynthesis' in window)) return [];
+  return rankVoices(window.speechSynthesis.getVoices()).slice(0, 12).map((v) => ({
+    id: v.voiceURI,
+    label: `${v.name.replace(/^Microsoft /, '').replace(/ Online \(Natural\)/, ' (Natural)')} · ${v.lang}`,
+    natural: voiceScore(v) >= NATURAL,
+  }));
+}
+/** The voice the person picked (its id), or '' for "the most natural one". */
+export const voiceChoice = () => readChoice() ?? '';
+export function setVoiceChoice(id: string) {
+  try { if (id) localStorage.setItem(CHOICE_KEY, id); else localStorage.removeItem(CHOICE_KEY); } catch { /* private window */ }
+  chosen = null;
+}
+/** Run `fn` when the browser's list of voices changes (some load late). Returns an unsubscribe function. */
+export function onVoicesChanged(fn: () => void): () => void {
+  if (typeof window === 'undefined' || !('speechSynthesis' in window)) return () => undefined;
+  window.speechSynthesis.addEventListener?.('voiceschanged', fn);
+  return () => window.speechSynthesis.removeEventListener?.('voiceschanged', fn);
+}
+
 let chosen: SpeechSynthesisVoice | null = null;
 
-/** The most natural English voice the browser has (Edge "Natural" voices, Google, Apple and Windows voices rank high). */
 function pickVoice(): SpeechSynthesisVoice | null {
   if (chosen) return chosen;
   const voices = window.speechSynthesis.getVoices();
   if (!voices.length) return null;
-  const score = (v: SpeechSynthesisVoice) => {
-    let s = 0;
-    if (/^en[-_]US/i.test(v.lang)) s += 4; else if (/^en/i.test(v.lang)) s += 2; else s -= 10;
-    if (/natural|neural|online/i.test(v.name)) s += 5;
-    if (/google/i.test(v.name)) s += 2;
-    if (/aria|jenny|samantha|ava|allison|joanna|zira|libby|sonia|female/i.test(v.name)) s += 3;
-    if (/\b(david|mark|guy|george|male)\b/i.test(v.name) && !/female/i.test(v.name)) s -= 1;
-    return s;
-  };
-  chosen = [...voices].sort((a, b) => score(b) - score(a))[0] ?? null;
+  const want = readChoice();
+  chosen = (want && voices.find((v) => v.voiceURI === want)) || rankVoices(voices)[0] || null;
   return chosen;
+}
+
+/** Split a line into sentences: short utterances sound more natural and avoid Chrome cutting long ones off. */
+export function sentences(text: string): string[] {
+  const parts = text.match(/[^.!?]+(?:[.!?]+["')\]]*|$)/g)?.map((p) => p.trim()).filter(Boolean) ?? [];
+  return parts.length ? parts : [text];
 }
 
 export interface Speaking { cancel: () => void }
@@ -62,16 +125,25 @@ export function speak(text: string, o: { onStart?: () => void; onEnd: () => void
   }
   const synth = window.speechSynthesis;
   synth.cancel();
-  const u = new SpeechSynthesisUtterance(text);
   const voice = pickVoice();
-  if (voice) { u.voice = voice; u.lang = voice.lang; } else u.lang = 'en-US';
-  u.rate = 0.96;
-  u.pitch = 1.06;
-  u.onstart = () => o.onStart?.();
-  u.onboundary = () => o.onWord?.();
-  u.onend = finish;
-  u.onerror = finish;
-  synth.speak(u);
+  const natural = !!voice && voiceScore(voice) >= NATURAL;
+  const parts = sentences(text);
+  let started = false;
+  parts.forEach((part, i) => {
+    const u = new SpeechSynthesisUtterance(part);
+    if (voice) { u.voice = voice; u.lang = voice.lang; } else u.lang = 'en-US';
+    // Natural voices sound best as they are; a robotic one is a touch slower, never pitched up.
+    u.rate = natural ? 1 : 0.95;
+    u.pitch = 1;
+    u.onstart = () => { if (!started) { started = true; o.onStart?.(); } };
+    u.onboundary = () => o.onWord?.();
+    if (i === parts.length - 1) u.onend = finish;
+    u.onerror = (e) => {
+      const why = (e as SpeechSynthesisErrorEvent).error;
+      if (why !== 'interrupted' && why !== 'canceled' && !over) { synth.cancel(); finish(); }
+    };
+    synth.speak(u);
+  });
   return { cancel: () => { over = true; synth.cancel(); } };
 }
 

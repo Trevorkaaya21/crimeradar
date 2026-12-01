@@ -17,8 +17,8 @@ const MOVE_M = 20; // a move this big counts as walking
 const ARRIVE_M = 50; // this close to the destination counts as arrived
 const FUZZY_M = 80; // a location this fuzzy is not used to judge movement
 
-/** The practice walk is short, and has two words you can try. Nothing real is ever sent. */
-export const PRACTICE_RULES: WalkRules = { intervalSec: 15, countdownSec: 10, stoppedSec: 0, checkWord: 'sunshine', duressWord: 'pineapple' };
+/** The practice walk checks in every 2 minutes and has two words you can try. Nothing real is ever sent. */
+export const PRACTICE_RULES: WalkRules = { intervalSec: 120, countdownSec: 15, stoppedSec: 0, checkWord: 'sunshine', duressWord: 'pineapple' };
 export const PRACTICE_PEOPLE: Contact[] = [
   { id: 'practice-mom', name: 'Mom (practice)', phone: '5550100' },
   { id: 'practice-friend', name: 'Best friend (practice)', phone: '5550101' },

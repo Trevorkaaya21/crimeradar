@@ -3,6 +3,7 @@
 
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { openLayer } from '../../lib/layerStore';
+import { onVoicesChanged, setVoiceChoice, voiceChoice, voiceMenu } from '../../lib/speech';
 import { Icon } from '../ui';
 import JunoAvatar from './JunoAvatar';
 import type { Juno } from './useCompanion';
@@ -12,6 +13,34 @@ const clock = (ms: number) => {
   const s = Math.max(0, Math.floor(ms / 1000));
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 };
+
+/** Pick Juno's voice: "the most natural one" by default, or any English voice this device has. */
+function VoicePicker() {
+  const [menu, setMenu] = useState(voiceMenu);
+  const [pick, setPick] = useState(voiceChoice);
+  useEffect(() => onVoicesChanged(() => setMenu(voiceMenu())), []);
+  if (!menu.length) return null;
+  const choose = (id: string) => { setVoiceChoice(id); setPick(id); };
+  const mac = /Mac/.test(navigator.platform) && !/iPhone|iPad/.test(navigator.userAgent);
+  return (
+    <>
+      <label className="juno-voice">
+        <span>Voice</span>
+        <select value={menu.some((m) => m.id === pick) ? pick : ''} onChange={(e) => choose(e.target.value)} aria-label="Juno's voice">
+          <option value="">Most natural ({menu[0].label.split(' · ')[0]})</option>
+          {menu.map((m) => <option key={m.id} value={m.id}>{m.natural ? '★ ' : ''}{m.label}</option>)}
+        </select>
+      </label>
+      {!menu[0].natural && (
+        <p className="hint juno-note">
+          This device has no natural voice yet.{' '}
+          {mac ? 'On a Mac, add one free in System Settings › Accessibility › Spoken Content › System voice › Manage Voices (pick a "Premium" English voice), then reload.'
+            : 'Chrome and Edge have natural voices built in; Edge has the most natural ones.'}
+        </p>
+      )}
+    </>
+  );
+}
 
 /** What the line under her name says: where the call is right now. */
 function status(juno: Juno): string {
@@ -167,6 +196,7 @@ export default function Companion({ juno }: { juno: Juno }) {
         {!juno.breath && <button type="button" className="link" onClick={juno.breathe}>Breathe together</button>}
         <button type="button" className="link" onClick={juno.end}>End the talk</button>
       </div>
+      {juno.canSpeak && juno.prefs.voice && <VoicePicker />}
       <p className="hint juno-note">
         Juno is a computer program, not a person. She cannot call anyone. In danger, call 911 or tap Help.
         {juno.canListen && ' On a call, your browser may send what you say to its speech service to turn it into words. CrimeRadar does not keep it. Juno stops listening while she talks, so headphones make the call clearer.'}

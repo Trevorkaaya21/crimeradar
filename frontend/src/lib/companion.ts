@@ -116,15 +116,32 @@ const SELF_HARM = 'I am really glad you told me. You deserve support right now. 
 const clone = (s: CompanionState): CompanionState => JSON.parse(JSON.stringify(s)) as CompanionState;
 const norm = (t: string) => t.toLowerCase().replace(/[‘’]/g, "'").replace(/[^a-z0-9' ]+/g, ' ').replace(/\s+/g, ' ').trim();
 const pick = <T,>(list: T[], rng: () => number): T => list[Math.min(list.length - 1, Math.floor(rng() * list.length))];
+/** A Fisher-Yates shuffle: the same random numbers give the same order on every browser (a random sort does not). */
+function shuffle<T>(list: T[], rng: () => number): T[] {
+  const a = [...list];
+  for (let i = a.length - 1; i > 0; i -= 1) {
+    const j = Math.min(i, Math.floor(rng() * (i + 1)));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
 const words = (t: string) => t.split(/\s+/).filter(Boolean).length;
 
 /** Pick a line that was not said yet in this talk. */
-function fresh(s: CompanionState, list: string[], rng: () => number): string {
+function unusedLines(s: CompanionState, list: string[]): string[] {
   // A line that had the name added ("..., Sam.") still counts as used.
   const plain = (l: string) => (s.name ? l.replace(`, ${s.name}.`, '.') : l);
   const used = new Set(s.said.map(plain));
-  const unused = list.filter((l) => !used.has(l));
+  return list.filter((l) => !used.has(l));
+}
+function fresh(s: CompanionState, list: string[], rng: () => number): string {
+  const unused = unusedLines(s, list);
   return pick(unused.length ? unused : list, rng);
+}
+/** A short reaction that was not said yet, or none once they are all used: people do not react to every answer. */
+function freshReaction(s: CompanionState, list: string[], rng: () => number): string {
+  const unused = unusedLines(s, list);
+  return unused.length ? pick(unused, rng) : '';
 }
 
 const SWEAR = /\b(fuck\w*|shit\w*|bitch\w*|asshole|damn|crap|dick|bastard)\b/;
@@ -175,7 +192,7 @@ function nextQuestion(s: CompanionState, rng: () => number): string {
     const ids = TOPICS.map((t) => t.id).filter((id) => (s.next[id] ?? 0) < TOPICS.find((t) => t.id === id)!.qs.length);
     const pool = ids.length ? ids : TOPICS.map((t) => t.id);
     if (!ids.length) s.next = {};
-    s.queue = [...pool].sort(() => rng() - 0.5);
+    s.queue = shuffle(pool, rng);
   }
   const id = s.queue.shift()!;
   const topic = TOPICS.find((t) => t.id === id)!;
@@ -186,6 +203,7 @@ function nextQuestion(s: CompanionState, rng: () => number): string {
 }
 
 function make(s: CompanionState, text: string, o: { mood?: Mood; action?: CompanionAction; chips?: string[]; pending?: Pending }): Reply {
+  text = text.replace(/\s{2,}/g, ' ').trim(); // an empty reaction leaves a space at the start
   // Remember each sentence, so a line is not used twice in one talk.
   for (const part of text.split(/(?<=[.?!])\s+/)) s.said.push(part);
   if (s.said.length > 160) s.said.splice(0, s.said.length - 160);
@@ -391,9 +409,9 @@ export function reply(state: CompanionState, userText: string, rng: () => number
   if (slot && !BAD_WORDS.test(t)) {
     s.facts.thing = slot;
     reaction = fill(pick(ECHO_ANY, rng), slot);
-  } else if (BAD_WORDS.test(t)) reaction = fresh(s, NEGATIVE, rng);
-  else if (GOOD_WORDS.test(t) || (yes && pending === 'yn')) reaction = fresh(s, POSITIVE, rng);
-  else reaction = fresh(s, NEUTRAL, rng);
+  } else if (BAD_WORDS.test(t)) reaction = freshReaction(s, NEGATIVE, rng);
+  else if (GOOD_WORDS.test(t) || (yes && pending === 'yn')) reaction = freshReaction(s, POSITIVE, rng);
+  else reaction = freshReaction(s, NEUTRAL, rng);
   if (s.name && rng() < 0.18) reaction = reaction.replace(/\.$/, `, ${s.name}.`);
   return carryOn(s, reaction, rng, !!slot || words(t) >= 5);
 }

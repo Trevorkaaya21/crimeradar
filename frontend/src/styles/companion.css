@@ -68,6 +68,8 @@
 .juno-start .btn { flex: 1 1 auto; }
 .juno-how { grid-column: 1 / -1; margin: 0; }
 .juno-tools { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 18px; font-size: 13px; }
+.juno-voice { display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 13px; color: var(--text-2, inherit); }
+.juno-voice select { max-width: 260px; min-height: 32px; padding: 4px 8px; border-radius: 8px; border: 1px solid currentColor; background: transparent; color: inherit; font: inherit; font-size: 16px; }
 .juno-note { margin: 0; text-align: center; font-size: 11.5px; line-height: 1.45; }
 
 /* ---------- Breathing together ---------- */
