@@ -39,6 +39,14 @@ LENS_LABELS = {"walk": "Crimes against people on foot", "park": "Crimes against 
                "home": "Burglary"}
 DAY_TYPES = ("weekday", "weekend")
 HISTORY_YEARS = 2
+
+
+def _years_before(when, years: int):
+    """The same day `years` earlier; Feb 29 becomes Feb 28 (replace() raised on a leap day and broke the whole model)."""
+    try:
+        return when.replace(year=when.year - years)
+    except ValueError:
+        return when.replace(year=when.year - years, day=28)
 REPORTING_LAG_DAYS = 14       # the newest days are still filling in: leave them out of the live model
 PROFILE_PRIOR = 30.0          # pseudo-reports pulling a cell's hourly pattern toward the city's
 BLUR_SELF = 0.6               # share of a cell's own count after blurring with its 8 neighbours
@@ -133,7 +141,7 @@ class RiskModel:
             end = (as_of - timedelta(days=REPORTING_LAG_DAYS)).replace(hour=0, minute=0, second=0, microsecond=0)
             start = end - timedelta(days=365)
         self.window_start, self.window_end, self.data_as_of = start, end, as_of
-        self.history_start = end.replace(year=end.year - HISTORY_YEARS)
+        self.history_start = _years_before(end, HISTORY_YEARS)
         if history_end is not None:
             first = con.execute(f"select min(offense_at) from read_parquet('{path}')").fetchone()[0]
             if first is not None and first > self.history_start:

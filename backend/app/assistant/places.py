@@ -90,8 +90,12 @@ def lookup(name: str, client: httpx.Client | None = None) -> Place | None:
     params = {"q": f"{name}, Seattle", "limit": 1,
               "bbox": f"{SEATTLE['west']},{SEATTLE['south']},{SEATTLE['east']},{SEATTLE['north']}"}
     try:
-        c = client or httpx.Client(timeout=8.0, headers={"User-Agent": config.USER_AGENT})
-        r = c.get(f"{config.PHOTON_URL}/api/", params=params)
+        if client is not None:
+            r = client.get(f"{config.PHOTON_URL}/api/", params=params)
+        else:
+            # A client of our own is closed after the call (one was leaked, with its sockets, on every lookup).
+            with httpx.Client(timeout=8.0, headers={"User-Agent": config.USER_AGENT}) as own:
+                r = own.get(f"{config.PHOTON_URL}/api/", params=params)
         feats = r.json().get("features", []) if r.status_code == 200 else []
     except (httpx.HTTPError, ValueError):
         return None

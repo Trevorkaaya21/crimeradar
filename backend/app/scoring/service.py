@@ -8,7 +8,8 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta
 
-from ..geo import Pt, in_seattle
+from ..geo import Pt, haversine, in_seattle
+from . import clock
 from .clock import clock_label
 from .recommend import RouteInput, recommend
 from .riskmodel import GRID, RiskModel
@@ -60,7 +61,9 @@ def plan_trip(router: Router, model: RiskModel, start: Pt, end: Pt, mode: str = 
               depart: datetime | None = None, preference: str = "balanced", safer_detour: bool = True) -> dict:
     if not (in_seattle(*start) and in_seattle(*end)):
         raise TripError("CrimeRadar covers Seattle only: both places must be inside the city.")
-    depart = depart or datetime.now()
+    if haversine(start, end) < 30:
+        raise TripError("The start and the destination are the same place. Choose a destination farther away.")
+    depart = depart or clock.now().replace(tzinfo=None)  # Seattle's clock, not the server's
     routes = candidate_routes(router, model, start, end, mode, lens, depart, safer_detour)
     if not routes:
         raise RoutingError("No route was found between these places.")
@@ -84,6 +87,8 @@ def score_routes(model: RiskModel, routes: list[Route], mode: str, lens: str, de
     def risk(x):
         return x[2]["exposure"] if x[2]["exposure"] is not None else x[2].get("perKm", 0)
 
+    if best_id is None:  # every route was empty (0 s), e.g. two points that snap to the same street corner
+        raise RoutingError("These two places are too close together to plan a route between them.")
     roles = {best_id: "best"}
     best_risk = risk(next(x for x in scored if x[0] == best_id))
     others = sorted((x for x in scored if x[0] != best_id), key=risk, reverse=True)

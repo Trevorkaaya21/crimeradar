@@ -42,7 +42,7 @@ def test_refresh_runs_the_pipeline_steps_in_order(exports_dir, tmp_path, monkeyp
     assert [c[2] if c[1] == "-m" else c[1] for c in calls] == ["pipeline", "build", "pipeline"]
     assert calls[0][-1] == "ingest" and calls[-1][-1] == "export"
     assert out["ingest"] == "window (the city published new data)"
-    assert out["lastError"] is None and out["lastSuccess"] and out["dataAsOf"].startswith("2026-11-27")
+    assert out["lastError"] is None and out["lastSuccess"] and out["dataAsOf"].startswith("2026-11-28T07:00")  # 11 pm Seattle time = 07:00 UTC
     assert (tmp_path / "backend" / "refresh_status.json").exists()
 
 
@@ -62,4 +62,4 @@ def test_status_endpoint(exports_dir, monkeypatch):
     monkeypatch.setenv("CRIMERADAR_APP_EXPORTS", str(exports_dir))
     body = TestClient(app).get("/api/data/status").json()
     assert body["enabled"] is False and body["schedule"] == "off"
-    assert body["dataAsOf"].startswith("2026-11-27") and "tazs-3rd5" in body["source"]
+    assert body["dataAsOf"].startswith("2026-11-28T07:00") and "tazs-3rd5" in body["source"]

@@ -64,10 +64,44 @@ def _write(question: str, compact: dict, facts: Facts, template: str, use_llm: b
     return out
 
 
+_CHOICES = {
+    "intent": {"route", "best_time", "area", "parking", "help"},
+    "mode": {"walk", "bike"},
+    "preference": {"fastest", "balanced", "safer"},
+    "lens": {"walk", "park", "home"},
+}
+
+
+def clean_context(context: dict | None) -> Slots | None:
+    """The `context` the app sends back (the previous answer's): keep only fields with valid values, so a stale or
+    edited context cannot crash the answer (it used to return 500 for "9pm", a number, or an unknown mode or lens)."""
+    if not isinstance(context, dict):
+        return None
+    kept: dict = {}
+    for key, value in context.items():
+        if key in _CHOICES:
+            if isinstance(value, str) and value in _CHOICES[key]:
+                kept[key] = value
+        elif key in ("origin", "destination", "parsed_by"):
+            if isinstance(value, str) and 0 < len(value) <= 200:
+                kept[key] = value
+        elif key == "leave_at":
+            if isinstance(value, str):
+                try:
+                    datetime.fromisoformat(value)
+                    kept[key] = value
+                except ValueError:
+                    pass
+        elif key == "changed":
+            if isinstance(value, list) and all(isinstance(v, str) for v in value):
+                kept[key] = value[:10]
+    return Slots(**kept) if kept else None
+
+
 def answer(message: str, model: RiskModel, router: Router, context: dict | None = None, here: Pt | None = None,
            now: datetime | None = None, use_llm: bool = True) -> dict:
     now = now or clock.now().replace(tzinfo=None)
-    previous = Slots(**{k: v for k, v in context.items() if k in Slots.__dataclass_fields__}) if context else None
+    previous = clean_context(context)
     slots = parse(message, now, previous)
     if slots.intent == "help":
         return _reply(HELP, slots, "help")
