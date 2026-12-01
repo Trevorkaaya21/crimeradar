@@ -35,6 +35,7 @@ import { useWalk } from './hooks/useWalk';
 import type { TripPlan } from './hooks/useTripRunner';
 import { isDarkHour, seattleClock } from './lib/clock';
 import { DangerAlerts, type DangerNotice } from './lib/danger';
+import { loadHeatmap } from './lib/heatmap';
 import { DEMO_START, inSeattle, type LatLng } from './lib/geo';
 import { closeLayer, openLayer, toggleLayer, useLayer } from './lib/layerStore';
 import { SATELLITE_AVAILABLE } from './lib/map/style';
@@ -67,6 +68,23 @@ export default function App() {
     api.riskMeta(c.signal).then(setMeta).catch(() => undefined);
     return () => c.abort();
   }, []);
+
+  // ---- the crime blocks of the current hour, under every screen that shows none of its own (Crime hotspots switch) ----
+  useEffect(() => {
+    if (!ctrl) return;
+    const c = new AbortController();
+    let timer = 0;
+    const load = () => {
+      const { hour, weekend } = seattleClock();
+      loadHeatmap('walk', weekend ? 'weekend' : 'weekday', hour, 'elevated', c.signal)
+        .then((fc) => ctrl.setAmbientRisk(fc)).catch(() => undefined);
+      // Again at the start of the next hour.
+      const now = new Date();
+      timer = window.setTimeout(load, (60 - now.getMinutes()) * 60_000 - now.getSeconds() * 1000 + 5_000);
+    };
+    load();
+    return () => { c.abort(); window.clearTimeout(timer); ctrl.setAmbientRisk(null); };
+  }, [ctrl]);
 
   // ---- personal data (this browser only) ----
   const [prefs, setPrefsState] = useState<Prefs>(loadPrefs);

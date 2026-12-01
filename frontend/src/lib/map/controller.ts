@@ -20,6 +20,7 @@ const PREF = { crime: 'crimeradar.map.crime', theme: 'crimeradar.map.theme' } as
 const readPref = (k: string) => { try { return localStorage.getItem(k); } catch { return null; } };
 const writePref = (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* private window */ } };
 import { circleRing, type LatLng, type Pt } from '../geo';
+import { saveView, savedView } from './bootCache';
 import { labelPoints, pillOffsets } from './labels';
 import {
   BUILDING_BASE, BUILDING_HEIGHT, BUILDING_MINZOOM, BUILDING_OPACITY, PALETTE, ROLE_COLOR, ROLE_ORDER,
@@ -123,16 +124,21 @@ export class MapController {
   private named: Record<string, Marker | null> = {};
   private riskMode: 'flat' | '3d' | 'none' = 'none';
   private riskFaint = false;
+  private noAmbient = false;
+  private screenRisk: FC | null = null;
+  private ambientRisk: FC | null = null;
   private flow = 0;
   private panning = false;
 
   constructor(container: HTMLElement, styleJson: StyleSpecification, dark: boolean) {
     this.dark = dark;
+    // Open where the person last looked (a trip's close-up camera opens a little wider).
+    const last = savedView();
     this.map = new maplibregl.Map({
       container,
       style: prepareStyle(styleJson, dark),
-      center: HOME,
-      zoom: 12.7,
+      center: last ? [last.lng, last.lat] : HOME,
+      zoom: last ? Math.min(last.zoom, 16) : 12.7,
       minZoom: 3,
       maxZoom: 18.5,
       maxPitch: 70,
@@ -269,7 +275,11 @@ export class MapController {
       this.map.on('mouseenter', id, () => { if (!this.pickHandler) this.map.getCanvas().style.cursor = 'pointer'; });
       this.map.on('mouseleave', id, () => { if (!this.pickHandler) this.map.getCanvas().style.cursor = ''; });
     }
-    this.map.on('moveend', () => this.reportView());
+    this.map.on('moveend', () => {
+      this.reportView();
+      const c = this.map.getCenter();
+      saveView({ lng: c.lng, lat: c.lat, zoom: this.map.getZoom() });
+    });
     for (const ev of ['zoomend', 'rotateend', 'pitchend'] as const) this.map.on(ev, () => this.layoutPills());
 
     const context = (lngLat: maplibregl.LngLat) => this.onContext?.({ lat: lngLat.lat, lng: lngLat.lng });
@@ -346,7 +356,7 @@ export class MapController {
     this.crimeShown = on;
     writePref(PREF.crime, on ? 'on' : 'off');
     document.body.classList.toggle('crime-off', !on); // the crime legend and blips hide with the blocks
-    this.setRiskMode(this.riskMode, { faint: this.riskFaint });
+    this.drawRisk();
     for (const m of this.blipMarkers) m.getElement().style.display = on ? '' : 'none';
     this.whenReady(() => this.applyCleanMap());
   }
@@ -368,6 +378,7 @@ export class MapController {
       if (SATELLITE_AVAILABLE) this.show(SAT_LAYER, on);
       if (SAT_HD) this.show(SAT_HD_LAYER, on);
       this.applyTheme();
+      this.applyBuildings();
     });
   }
 
@@ -441,7 +452,8 @@ export class MapController {
 
   private applyBuildings() {
     const { columns, route } = this.buildingsHidden;
-    this.show('cr-buildings-3d', this.is3D && !columns && !route);
+    // Satellite view is the real picture only: the drawn 3D buildings would cover the buildings in the photo.
+    this.show('cr-buildings-3d', this.is3D && !this.satellite && !columns && !route);
   }
 
   /** Pulsing radar blips on the riskiest blocks (Explore). */
@@ -457,12 +469,27 @@ export class MapController {
   // ---------- block risk ----------
 
   /** Block risk polygons from GET /api/risk/heatmap (null clears). */
-  setRisk(fc: FC | null) { this.setData('cr-risk', fc ?? EMPTY); }
+  setRisk(fc: FC | null) { this.screenRisk = fc; this.drawRisk(); }
 
-  /** 'flat' = colored blocks, '3d' = columns whose height follows the score, 'none' = hidden. */
-  setRiskMode(mode: 'flat' | '3d' | 'none', opts: { faint?: boolean } = {}) {
+  /** The blocks of the current hour, shown on every screen that does not show blocks of its own, so the Crime hotspots
+   *  switch always means the crime blocks together with the alert and hazard tints (null clears). */
+  setAmbientRisk(fc: FC | null) { this.ambientRisk = fc; this.drawRisk(); }
+
+  /** 'flat' = colored blocks, '3d' = columns whose height follows the score, 'none' = the screen shows no blocks of its
+   *  own (the current hour's blocks show instead, unless `noAmbient`: survival mode keeps the map on the danger). */
+  setRiskMode(mode: 'flat' | '3d' | 'none', opts: { faint?: boolean; noAmbient?: boolean } = {}) {
     this.riskMode = mode;
     this.riskFaint = opts.faint === true;
+    this.noAmbient = opts.noAmbient === true;
+    this.drawRisk();
+  }
+
+  /** What the block layers show: the screen's own blocks, or else the current hour's. */
+  private drawRisk() {
+    const own = this.riskMode !== 'none' && this.screenRisk !== null;
+    const ambient = !own && !this.noAmbient && this.ambientRisk !== null;
+    const mode = own ? this.riskMode : ambient ? 'flat' : this.riskMode;
+    this.setData('cr-risk', (own ? this.screenRisk : ambient ? this.ambientRisk : null) ?? EMPTY);
     this.show('cr-risk-fill', mode === 'flat' && this.crimeShown);
     this.show('cr-risk-3d', mode === '3d' && this.crimeShown);
     this.buildingsHidden.columns = mode === '3d' && this.crimeShown;
