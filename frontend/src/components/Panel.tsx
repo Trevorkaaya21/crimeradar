@@ -3,8 +3,9 @@
 // The screen tabs (NavDock) are the tabs of this panel: they stick out of its edge. The controls that change the map
 // (MapTools, TopBar) are on the map, so nothing is offered in two places.
 
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import { DEMO_FORCED, useServerState, type Alert } from '../api';
+import { useSheet } from '../hooks/useSheet';
 import { severityColor } from '../lib/format';
 import type { View } from '../lib/nav';
 import { Icon, Logo } from './ui';
@@ -43,10 +44,13 @@ interface Props {
 }
 
 export default function Panel({ view, onHome, alerts, onAlerts, children }: Props) {
-  // On phones the panel is a bottom sheet: Walk with me opens it fully; the other screens peek, so the map stays in view.
+  // On phones the panel is a bottom sheet you drag (hooks/useSheet.ts): Walk with me opens it fully; the other screens
+  // open at half height, so the map stays in view.
   const open = view === 'walk';
-  const [expanded, setExpanded] = useState(open);
-  useEffect(() => { setExpanded(open); }, [open]);
+  const panel = useRef<HTMLElement>(null);
+  const { phone, size, setSize, toggle, handleProps } = useSheet(panel, open ? 'full' : 'peek');
+  useEffect(() => { setSize(open ? 'full' : 'peek'); }, [open, setSize]);
+  const expanded = phone ? size === 'full' : open;
   // The time bar on the map steps aside while the sheet covers the map (see controls.css).
   useEffect(() => {
     document.body.classList.toggle('panel-expanded', expanded);
@@ -54,14 +58,15 @@ export default function Panel({ view, onHome, alerts, onAlerts, children }: Prop
   }, [expanded]);
   // Every screen uses the same scroll area, so a new screen starts at its top (not at the last screen's scroll position).
   const body = useRef<HTMLDivElement>(null);
-  useEffect(() => { body.current?.scrollTo({ top: 0 }); }, [view]);
+  useEffect(() => { body.current?.scrollTo({ top: 0 }); panel.current?.scrollTo({ top: 0 }); }, [view]);
   const topAlert = alerts[0];
   const head = TITLES[view];
   const brand = <><Logo /><span className="wordmark">Crime<b>Radar</b></span></>;
 
   return (
-    <aside className={`panel${expanded ? ' is-expanded' : ''}`} aria-label="CrimeRadar">
-      <button className="sheet-handle" type="button" aria-label={expanded ? 'Collapse panel' : 'Expand panel'} aria-expanded={expanded} onClick={() => setExpanded(!expanded)} />
+    <aside ref={panel} className={`panel${expanded ? ' is-expanded' : ''}${phone ? ` sheet-${size}` : ''}`} aria-label="CrimeRadar">
+      <button className="sheet-handle" type="button" aria-label={size === 'full' ? 'Make the panel smaller' : 'Make the panel bigger'}
+        aria-expanded={size === 'full'} {...handleProps} onClick={toggle} />
       <header className="panel-head">
         {/* During a trip the brand is not a button: leaving a trip takes the End trip button. */}
         {view === 'trip'
