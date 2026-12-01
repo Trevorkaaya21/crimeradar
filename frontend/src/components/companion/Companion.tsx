@@ -3,7 +3,7 @@
 
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { openLayer } from '../../lib/layerStore';
-import { kokoroDownloadMb, kokoroProgress, kokoroStatus, loadKokoro, onKokoro } from '../../lib/kokoro';
+import { kokoroDownloadMb, kokoroFailure, kokoroProgress, kokoroStatus, loadKokoro, onKokoro, retryVoice } from '../../lib/kokoro';
 import { Icon } from '../ui';
 import JunoAvatar from './JunoAvatar';
 import type { Juno } from './useCompanion';
@@ -24,6 +24,14 @@ function VoiceStatus() {
     return (
       <p className="hint juno-note" role="status">
         Getting Juno's voice ready: {kokoroProgress()}% (about {kokoroDownloadMb()} MB, the first time only). Until then she answers in writing.
+      </p>
+    );
+  }
+  if (k === 'failed' && kokoroFailure() === 'crash') {
+    return (
+      <p className="hint juno-note" role="status">
+        The page closed while Juno was speaking (this device may be short of memory), so she answers in writing for now.{' '}
+        <button type="button" className="link" onClick={() => { void retryVoice(); }}>Try her voice again</button>
       </p>
     );
   }

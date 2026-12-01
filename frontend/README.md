@@ -91,8 +91,9 @@ The team principles are in the [root README](../README.md#principles-and-honest-
   the percentile rules for the levels, and the share of reports the city hides (from `/api/risk/meta`).
 - **Free and open source only.** OpenFreeMap tiles, MapLibre GL JS and AWS terrain tiles. No key. The satellite view is off unless you set a tile URL you may use.
 - **Private.** Trip points and questions go to the CrimeRadar API in POST bodies, never in a URL. Your places and settings stay in your browser.
-  Walk with me runs in the browser and sends nothing to the CrimeRadar server. Its voice call uses the speech recognition of your browser.
-  Some browsers (Chrome, for example) process speech on the servers of their maker.
+  Walk with me runs in the browser and sends nothing to the CrimeRadar server. On a call, Juno hears you with Whisper (tiny, English,
+  MIT license) run on your own device: your voice never leaves it. The model (about 40 MB) downloads once from Hugging Face.
+  Only where Whisper cannot run does she use the browser's own speech recognition (Chrome sends that to Google).
 - **Third parties the browser calls directly:** OpenFreeMap and AWS Terrain Tiles (map pictures), Photon and Nominatim (the names you type in a search box,
   with a bias to downtown Seattle, never your location), and the OSRM service of FOSSGIS (the walk to a safe place in a hazard).
 - **Juno's voice.** Juno has one voice: Kokoro-82M (Apache-2.0), a natural voice made on your own device with kokoro-js.
@@ -131,7 +132,7 @@ frontend/
 ## Credits
 
 Type: Fraunces and Atkinson Hyperlegible Next, from Fontsource (SIL Open Font License 1.1).
-Voice: Kokoro-82M by hexgrad (Apache-2.0), run with kokoro-js and Transformers.js (Apache-2.0).
+Voice: Kokoro-82M by hexgrad (Apache-2.0), run with kokoro-js and Transformers.js (Apache-2.0). Ear: Whisper tiny.en by OpenAI (MIT).
 Map: MapLibre GL JS (BSD-3-Clause), OpenFreeMap, OpenMapTiles, OpenStreetMap contributors (ODbL), terrain from Mapzen and AWS Terrain Tiles.
 Crime reports: Seattle Police Department open data (through the API).
 The API client, the saved answers and the simulator page came from Raj Ranjit Yadav's demo UI.
