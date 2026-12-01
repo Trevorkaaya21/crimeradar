@@ -22,7 +22,7 @@ Everything runs on **free, open data and open-source software**. No paid APIs, n
 **Try the live API:** [crimeradar-0dvf.onrender.com/docs](https://crimeradar-0dvf.onrender.com/docs)
 (interactive docs; data freshness at [/api/data/status](https://crimeradar-0dvf.onrender.com/api/data/status)).
 It runs on a free plan that sleeps when idle, so the first visit after a quiet spell takes about a minute.
-**Try the demo app:** [rajryadav4.github.io/crimeradar-demo](https://rajryadav4.github.io/crimeradar-demo/) (add `?demo=1` for offline demo mode). It is a temporary map-first UI from [demo-ui/](demo-ui/), until the team app in frontend/ lands.
+**Try the demo app:** [rajryadav4.github.io/crimeradar-demo](https://rajryadav4.github.io/crimeradar-demo/) (add `?demo=1` for offline demo mode). It is a temporary map-first UI from [demo-ui/](demo-ui/). The team app is in [frontend/](frontend/).
 
 | 84% of reports can't happen to someone walking | After 8pm, crimes against walkers cluster |
 |---|---|
@@ -215,7 +215,7 @@ flowchart LR
 | Risk model | Per-block incidents per year x hour-of-week pattern, per lens, on a ~220 m grid ([details](#models)) |
 | AI | Qwen3 4B in Ollama (local, free) with JSON-constrained output; scikit-learn classifier for alerts |
 | Routing and search | OSRM and Valhalla (FOSSGIS community servers, or self-hosted with Docker), Photon (komoot) |
-| Frontend (planned) | React, TypeScript, Tailwind CSS, MapLibre GL JS, OpenFreeMap tiles, deck.gl |
+| Frontend | React, TypeScript, Vite, plain CSS, MapLibre GL JS, OpenFreeMap tiles (3D columns with MapLibre, no deck.gl) |
 | Hosting (free, no card) | Backend: Render free web service, data published daily by GitHub Actions to a GitHub Release. Frontend: Vercel Hobby or Cloudflare Pages |
 
 **The data pipeline in detail** ([docs/data-pipeline.md](docs/data-pipeline.md)):
@@ -270,6 +270,8 @@ All free and open.
 | Forecasts, air quality | [Open-Meteo](https://open-meteo.com/) (free for non-commercial use) | Outlook |
 | Elevation | [AWS Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) (Mapzen) | Exposure scores, high ground, simulator |
 | Routing, search | [OSRM](https://project-osrm.org/) and [Valhalla](https://github.com/valhalla/valhalla) (FOSSGIS servers), [Photon](https://photon.komoot.io/) | Routes, place names |
+| Map pictures | [OpenFreeMap](https://openfreemap.org/), OpenMapTiles, © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors (ODbL) | Frontend map |
+| Type | Fraunces and Atkinson Hyperlegible Next, from [Fontsource](https://fontsource.org/) (SIL Open Font License 1.1) | Frontend |
 
 ---
 
@@ -339,6 +341,17 @@ Optional:
 
 More in [backend/README.md](backend/README.md).
 
+**Frontend** (uses the hosted API, so it needs no backend and no data):
+
+```bash
+cd frontend
+npm ci
+npm run dev                    # http://localhost:5173 (add ?demo=1 for saved answers)
+npm test && npm run build      # unit tests, typecheck and production build
+```
+
+To use a local backend, run `VITE_API_BASE=http://localhost:8000 npm run dev`. More in [frontend/README.md](frontend/README.md).
+
 ---
 
 ## Repository layout and who owns what
@@ -347,7 +360,7 @@ More in [backend/README.md](backend/README.md).
 | --- | --- | --- |
 | `pipeline/`, `transform/`, `presentation/` | A: data and ML | Ingestion, dbt models, exports, charts, the risk model |
 | `backend/` | B: backend and AI | Scoring API, parking, AI trip assistant and number checker, trip simulation, survival mode |
-| `frontend/` | C: frontend and product | The app, map, lens switcher, time slider, route cards |
+| `frontend/` | C: frontend and product | The app: map, time card with the Day Dial, lens keys, route cards, parking, trip assistant, Walk with me ([README](frontend/README.md)) |
 | `docs/` | everyone | Pipeline design, [data contract](docs/data-contract.md), [Tableau guide](docs/tableau.md) |
 
 ```
@@ -424,7 +437,8 @@ and pytest · CI and scheduled pipelines with GitHub Actions · data storytellin
 Tableau · REST API design with FastAPI · spatial analysis with shapely · routing with OSRM and
 Valhalla · explainable risk scoring · a backtest and fairness audit · grounding a local language model
 with a number checker · text classification with scikit-learn · Docker · handling sensitive data
-responsibly (redaction, reporting delays, honest labels, no location logging).
+responsibly (redaction, reporting delays, honest labels, no location logging) · a React and TypeScript
+app on MapLibre with WCAG-checked colors and keyboard use.
 
 ---
 

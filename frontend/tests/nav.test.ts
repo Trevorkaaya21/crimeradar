@@ -1,0 +1,63 @@
+// Tests for the history rules in lib/nav.ts. Run with `npm test`.
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { NAV_START, navStep, type NavState, type View } from '../src/lib/nav.ts';
+
+/** Follow a list of screen changes and count how many history entries they leave. */
+function walkThrough(steps: View[], start: View = 'home', st: NavState = NAV_START) {
+  let from = start;
+  let entries = 1;
+  const ops: string[] = [];
+  for (const to of steps) {
+    const r = navStep(from, to, st);
+    st = r.st;
+    ops.push(r.op);
+    if (r.op === 'push') entries += 1;
+    if (r.op === 'back') entries -= 1;
+    if (r.op !== 'none') from = to;
+  }
+  return { entries, ops, st };
+}
+
+test('the same screen does nothing', () => {
+  assert.equal(navStep('explore', 'explore', NAV_START).op, 'none');
+});
+
+test('Home to a screen adds one entry, so Back returns to Home', () => {
+  const r = navStep('home', 'explore', NAV_START);
+  assert.equal(r.op, 'push');
+  assert.equal(r.st.fromHome, true);
+});
+
+test('screen to screen replaces the entry: five taps leave two entries', () => {
+  const { entries, ops } = walkThrough(['explore', 'directions', 'walk', 'places', 'alerts']);
+  assert.deepEqual(ops, ['push', 'replace', 'replace', 'replace', 'replace']);
+  assert.equal(entries, 2);
+});
+
+test('Home from a screen opened from Home goes back instead of adding an entry', () => {
+  const { entries, ops } = walkThrough(['explore', 'alerts', 'home']);
+  assert.deepEqual(ops, ['push', 'replace', 'back']);
+  assert.equal(entries, 1);
+});
+
+test('Home with nothing under it replaces the entry', () => {
+  assert.equal(navStep('explore', 'home', NAV_START).op, 'replace');
+});
+
+test('trip guidance is a flow: it adds one entry and ending it removes that entry', () => {
+  const { entries, ops, st } = walkThrough(['directions', 'trip', 'directions']);
+  assert.deepEqual(ops, ['push', 'push', 'back']);
+  assert.equal(entries, 2);
+  assert.equal(st.inTrip, false);
+});
+
+test('ending a trip into another screen replaces the trip entry', () => {
+  const r = navStep('trip', 'home', { fromHome: false, inTrip: true });
+  assert.equal(r.op, 'replace');
+  assert.equal(r.st.inTrip, false);
+});
+
+test('a trip with no entry of its own (a reload on the trip address) leaves with a replace', () => {
+  assert.equal(navStep('trip', 'directions', NAV_START).op, 'replace');
+});
