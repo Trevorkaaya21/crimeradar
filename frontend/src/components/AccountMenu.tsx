@@ -1,6 +1,7 @@
 // "You" menu (kept in this browser): usual travel mode, safety vs speed, danger alerts, saved places, trip history and data info.
 
 import { useEffect, useRef } from 'react';
+import type { Session } from '../lib/session';
 import { useApp } from '../context';
 import { DEMO_FORCED, useServerState } from '../api';
 import { formatDistance, fmtDate, relativeTime } from '../lib/format';
@@ -11,7 +12,10 @@ import { Icon, KIND_ICON, LevelBadge, MODE_ICON } from './ui';
 const MODES = ['walk', 'bike'] as const;
 const MODE_LABEL = { walk: 'Walk', bike: 'Bike' } as const;
 
-export default function AccountMenu({ open, onClose, onTrip }: { open: boolean; onClose: () => void; onTrip: (to: { lat: number; lng: number; name: string }) => void }) {
+export default function AccountMenu({ open, onClose, onTrip, session, onSignOut }: {
+  open: boolean; onClose: () => void; onTrip: (to: { lat: number; lng: number; name: string }) => void;
+  session: Session | null; onSignOut: () => void;
+}) {
   const { prefs, setPrefs, places, setPlaces, trips, meta, toast, easy, setEasy, satellite, setSatellite } = useApp();
   const { state } = useServerState();
   const ref = useRef<HTMLDivElement>(null);
@@ -43,7 +47,7 @@ export default function AccountMenu({ open, onClose, onTrip }: { open: boolean; 
     <div className="account-menu" role="dialog" aria-label="Your settings" ref={ref}>
       <div className="account-head">
         <span className="avatar-lg" aria-hidden="true"><Icon name="user" /></span>
-        <div style={{ flex: 1, minWidth: 0 }}><b>Your places and settings</b><span>Stored only in this browser</span></div>
+        <div style={{ flex: 1, minWidth: 0 }}><b>{session ? `Signed in as ${session.name}` : 'Your places and settings'}</b><span>Places and settings stay in this browser</span></div>
         <button className="icon-btn" type="button" aria-label="Close" onClick={onClose}><Icon name="x" /></button>
       </div>
       <div>
@@ -109,6 +113,9 @@ export default function AccountMenu({ open, onClose, onTrip }: { open: boolean; 
           {meta ? ` Seattle Police reports from ${fmtDate(meta.history.from)} to ${fmtDate(meta.history.to)}, data as of ${fmtDate(meta.dataAsOf)}. Risk model: ${meta.model}.` : ''}
           {' '}Reported crime only, not a guarantee of safety.
         </p>
+      </div>
+      <div className="menu-section">
+        <button className="btn btn-secondary btn-sm" type="button" onClick={() => { onClose(); onSignOut(); }}><Icon name="user" className="icon-sm" />Sign out</button>
       </div>
     </div>
   );

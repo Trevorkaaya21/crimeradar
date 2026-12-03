@@ -4,7 +4,7 @@
 
 import { useEffect, useRef, useSyncExternalStore } from 'react';
 
-export type LayerName = 'layers' | 'account' | 'help';
+export type LayerName = 'layers' | 'account' | 'help' | 'report';
 
 let current: LayerName | null = null;
 const listeners = new Set<() => void>();

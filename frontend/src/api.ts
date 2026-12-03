@@ -263,7 +263,11 @@ export interface RouteOption {
   segments: { level: RouteLevel; coordinates: [number, number][] }[];
   steps: { instruction: string; distanceM: number; lat: number; lng: number }[];
   geometry: LineString;
+  /** Crimes of the last hours within 80 m of the route (user reports, 911 "scenes of violence"). Trips that start now only. */
+  live?: LiveOnRoute[];
 }
+
+export interface LiveOnRoute { id: string; source: 'report' | 'fire'; label: string; lat: number; lng: number; time: string; avoid: boolean; distanceM: number; minutesAgo: number; atEnd: boolean }
 
 export interface BetterTime { leaveAt: string; label: string; exposureDropPercent: number }
 
@@ -283,6 +287,8 @@ export interface TripPlan {
   model: { version: string; dataAsOf: string | null };
   /** Only in assistant answers to "when should I leave". */
   timeline?: TimelinePoint[];
+  /** Why a live crime report changed (or could not change) the recommendation, or null. */
+  liveNote?: string | null;
 }
 
 export interface TimelinePoint { leaveAt: string; label: string; exposure: number | null; score: number | null; level: RouteLevel | null }
@@ -391,8 +397,33 @@ export const SCORED_HAZARDS = ['tsunami', 'flood', 'earthquake', 'volcano'];
 
 // ---------------------------------------------------------------- the client
 
+// ---- crime reports from users, and the live feed (reports + live 911 dispatches) ----
+export type ReportType = 'assault' | 'robbery' | 'shooting' | 'theft' | 'car' | 'harassment' | 'vandalism' | 'suspicious' | 'other';
+export interface CrimeReport {
+  id: string; type: ReportType; typeLabel: string; lat: number; lng: number; place: string | null; story: string;
+  avoid: boolean; reporter: string; createdAt: string; expiresAt: string; photoUrl: string | null; flags: number;
+  /** Only on this device: the reports server could not be reached when it was made. */
+  localOnly?: boolean;
+}
+export interface NewReport { type: ReportType; lat: number; lng: number; place?: string; story: string; avoid: boolean; reporter?: string; photo?: string | null }
+export type DispatchKind = 'crime' | 'fire' | 'traffic' | 'hazmat' | 'rescue' | 'other';
+export interface Dispatch { id: string; source: 'fire'; kind: DispatchKind; label: string; detail: string; lat: number; lng: number; time: string }
+export interface PoliceCall { id: string; source: 'police'; kind: 'crime'; label: string; detail: string | null; priority: number | null; lat: number; lng: number; time: string }
+export interface LiveFeed {
+  reports: CrimeReport[]; dispatches: Dispatch[]; police: PoliceCall[]; updatedAt: string;
+  sources: Record<'reports' | 'fire' | 'police', { name: string; note: string; checkedAt?: string | null }>;
+}
+
+/** A path the API returns (like a report's photo) as a full URL. */
+export const apiUrl = (path: string) => (path.startsWith('http') ? path : `${API_BASE}${path}`);
+
 export const api = {
   health: (signal?: AbortSignal) => get<{ status: string; crimeData: boolean; backendData: boolean }>('/api/health', signal),
+
+  live: (signal?: AbortSignal) => get<LiveFeed>('/api/live', signal),
+  createReport: (body: NewReport) => post<{ report: CrimeReport; deleteToken: string }>('/api/reports', body),
+  flagReport: (id: string) => post<{ flags: number; hidden: boolean }>(`/api/reports/${encodeURIComponent(id)}/flag`, {}),
+  removeReport: (id: string, token: string) => post<{ removed: boolean }>(`/api/reports/${encodeURIComponent(id)}/remove`, { token }),
 
   riskMeta: (signal?: AbortSignal) => get<RiskMeta>('/api/risk/meta', signal),
   heatmap: (lens: Lens, dayType: DayType, hour: number, minLevel: Level, signal?: AbortSignal) =>

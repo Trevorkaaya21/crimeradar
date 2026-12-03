@@ -2,9 +2,11 @@
 // plus CrimeRadar's alerts, safe places, hazard outlook and map-first survival mode.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { api, type RiskMeta } from './api';
+import { api, errorMessage, type RiskMeta } from './api';
 import { AppContext, requestGps, type AppServices, type ToastOpts, type UserLocation } from './context';
 import AccountMenu from './components/AccountMenu';
+import SignIn from './components/auth/SignIn';
+import ReportSheet from './components/reports/ReportSheet';
 import AlertsView from './components/alerts/AlertsView';
 import AssistantView, { initialChat, type ChatState } from './components/assistant/AssistantView';
 import DirectionsView, { initialDir, type DirState, type StartTrip } from './components/directions/DirectionsView';
@@ -32,10 +34,14 @@ import { useOverlays } from './hooks/useOverlays';
 import { usePassiveAlerts } from './hooks/usePassiveAlerts';
 import { useSurvival } from './hooks/useSurvival';
 import { useWalk } from './hooks/useWalk';
+import { useLive } from './hooks/useLive';
 import type { TripPlan } from './hooks/useTripRunner';
 import { isDarkHour, seattleClock } from './lib/clock';
 import { DangerAlerts, type DangerNotice } from './lib/danger';
 import { loadHeatmap } from './lib/heatmap';
+import type { LiveMarker } from './lib/map/controller';
+import { agoText, crimesAhead, type CrimeAlert } from './lib/reports';
+import { clearSession, loadSession, type Session } from './lib/session';
 import { DEMO_START, inSeattle, type LatLng } from './lib/geo';
 import { closeLayer, openLayer, toggleLayer, useLayer } from './lib/layerStore';
 import { SATELLITE_AVAILABLE } from './lib/map/style';
@@ -100,6 +106,10 @@ export default function App() {
   // ---- toast, pick mode, 3D ----
   const [toast, setToast] = useState<ToastState | null>(null);
   const showToast = useCallback((message: string, opts: ToastOpts = {}) => setToast({ id: Date.now(), message, duration: opts.duration ?? 5000, ...opts }), []);
+
+  // ---- the demo sign-in (the map loads behind the sign-in page) ----
+  const [session, setSession] = useState<Session | null>(loadSession);
+  const signOut = useCallback(() => { clearSession(); setSession(null); }, []);
   const closeToast = useCallback(() => setToast(null), []);
   const [pickLabel, setPickLabel] = useState<string | null>(null);
   const [threeD, setThreeDState] = useState(true);
@@ -190,6 +200,32 @@ export default function App() {
   // ---- CrimeRadar data ----
   const hazards = useHazards();
   const alertsState = useActiveAlerts(userLocation);
+
+  // ---- live crime alerts: reports from users and live 911 dispatches, for the whole city ----
+  const liveMarker = useCallback((a: CrimeAlert): LiveMarker => ({
+    id: a.id, lat: a.lat, lng: a.lng, kind: a.source === 'report' ? 'report' : 'crime', title: a.title,
+    fresh: Date.now() - Date.parse(a.time) < 30 * 60_000,
+    lines: [
+      `${agoText(a.time)} · ${a.source === 'report' ? `reported by ${a.report?.reporter ?? 'a user'} (unverified)` : a.source === 'fire' ? 'Seattle Fire 911 dispatch' : 'Seattle Police 911 call'}`,
+      a.detail, a.report?.story ? (a.report.story.length > 140 ? `${a.report.story.slice(0, 140)}…` : a.report.story) : null,
+      a.avoid ? 'Avoid this spot for now.' : null,
+    ].filter((x): x is string => !!x),
+  }), []);
+  const live = useLive({
+    enabled: session !== null, here: userLocation,
+    onAlert: (text, a) => showToast(text, { duration: 9000, actionLabel: 'View', onAction: () => { go('alerts'); ctrl?.showLive(liveMarker(a)); } }),
+  });
+  useEffect(() => {
+    if (!ctrl) return;
+    const recent = live.crimes.filter((a) => a.source !== 'police').map(liveMarker);
+    const other = live.emergencies.map((d): LiveMarker => ({
+      id: d.id, lat: d.lat, lng: d.lng, kind: d.kind, title: d.label, fresh: Date.now() - Date.parse(d.time) < 30 * 60_000,
+      lines: [`${agoText(d.time)} · Seattle Fire 911 dispatch`, d.detail],
+    }));
+    ctrl.setLive([...other, ...recent]);
+  }, [ctrl, live.crimes, live.emergencies, liveMarker]);
+  const reportOpen = layer === 'report';
+  const closeReport = useCallback(() => closeLayer('report'), []);
   const { status, error: statusError } = useAlertsStatus(view === 'alerts');
   const survival = useSurvival(alertsState.data, hazards);
   const outlook = useOutlook(view === 'alerts' ? userLocation : null);
@@ -242,6 +278,55 @@ export default function App() {
     setView('trip');
   };
   const endTrip = () => { setPlan(null); setNotice(null); setView('directions'); };
+
+  // ---- a crime reported on the road ahead during a trip: go around it ----
+  // A live trip re-routes by itself from where you are; a simulated trip offers it. The new route is asked for with the
+  // report as an area to avoid (POST /api/routes does that for every crime of the last hours).
+  const warnedOnTrip = useRef<{ trip: number; ids: Set<string> }>({ trip: 0, ids: new Set() });
+  const rerouting = useRef(false);
+  const rerouteTrip = useCallback(async (why: CrimeAlert) => {
+    if (!plan || rerouting.current) return;
+    rerouting.current = true;
+    const start = !plan.simulate && userLocation ? userLocation : plan.from;
+    try {
+      const scored = await api.routes({ from: start, to: plan.to, mode: plan.mode, lens: 'walk', leaveAt: 'now', preference: prefs.preference });
+      const best = scored.routes.find((r) => r.id === scored.recommendedId) ?? scored.routes[0];
+      if (!best || best.live?.some((c) => c.id === why.id && !c.atEnd)) {
+        showToast(`${why.title} reported ahead, and there is no way around it. Take care on that stretch.`, { duration: 9000 });
+        return;
+      }
+      const extra = Math.round((best.durationS - plan.duration) / 60);
+      startTrip({
+        route: best, plan: scored, simulate: plan.simulate,
+        dir: {
+          from: { name: start === plan.from ? plan.from.name : 'My location', lat: start.lat, lng: start.lng, kind: 'gps' },
+          to: { name: plan.to.name, lat: plan.to.lat, lng: plan.to.lng, kind: plan.to.safe ? 'safe' : 'pin' },
+          mode: plan.mode, when: { now: true, time: '' },
+        },
+      });
+      showToast(`Re-routed: ${why.title.toLowerCase()} was reported ahead ${agoText(why.time)}.${extra > 0 ? ` The new way adds about ${extra} min.` : ''}`, { duration: 9000 });
+    } catch (e) {
+      showToast(`${why.title} reported ahead. Could not find a new route: ${errorMessage(e, 'routes')}`, { duration: 9000 });
+    } finally {
+      rerouting.current = false;
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [plan, userLocation, prefs.preference]);
+  useEffect(() => {
+    if (view !== 'trip' || !plan || plan.survival) return;
+    if (warnedOnTrip.current.trip !== plan.id) warnedOnTrip.current = { trip: plan.id, ids: new Set() };
+    const ahead = crimesAhead(plan.coords, live.crimes, plan.simulate ? null : userLocation)
+      .filter((a) => !warnedOnTrip.current.ids.has(a.id));
+    if (!ahead.length) return;
+    for (const a of ahead) warnedOnTrip.current.ids.add(a.id);
+    const top = ahead[0];
+    try { navigator.vibrate?.([300, 120, 300]); } catch { /* not supported */ }
+    if (plan.simulate) {
+      showToast(`${top.title} reported on the route ahead ${agoText(top.time)}.`, { duration: 15000, actionLabel: 'Re-route', onAction: () => void rerouteTrip(top) });
+    } else {
+      void rerouteTrip(top);
+    }
+  }, [view, plan, live.crimes, userLocation, rerouteTrip, showToast]);
 
   const routeTo = (to: LatLng & { name: string; detail?: string; safeKind?: string }) => {
     setDir((d) => ({
@@ -320,9 +405,10 @@ export default function App() {
                 {view === 'directions' && <DirectionsView dir={dir} setDir={setDir} onStart={startTrip} hazard={survival.topHazard ?? 'other'} />}
                 {view === 'parking' && <ParkingView park={park} setPark={setPark} />}
                 {view === 'assistant' && <AssistantView chat={chat} setChat={setChat} />}
-                {view === 'trip' && plan && danger && <TripView plan={plan} danger={danger} onExit={endTrip} />}
+                {view === 'trip' && plan && danger && <TripView key={plan.id} plan={plan} danger={danger} onExit={endTrip} />}
                 {view === 'alerts' && (
-                  <AlertsView alerts={survival.alerts} incidents={alertsState.data?.incidents ?? []} state={alertsState}
+                  <AlertsView live={live} onShowLive={(a) => ctrl?.showLive(liveMarker(a))} onReport={() => openLayer('report')}
+                    alerts={survival.alerts} state={alertsState}
                     status={status} statusError={statusError} defaultHazard={survival.topHazard ?? hazards[0]?.key ?? 'other'}
                     demoActive={survival.demoActive} onSurvival={survival.start} onDemo={onDemo} onClearDemo={survival.clearDemo}
                     outlook={outlook} hazardLayer={hazardLayer} onHazardLayer={setHazardLayer} layerState={overlays.layerState} />
@@ -336,22 +422,24 @@ export default function App() {
             {/* The controls that choose what you SEE are on the map: Help and You at the top right and the map tools under them.
                 The controls that choose what you DO belong to the panel: the screen tabs on its edge (NavDock) and, on the crime map,
                 the Day Dial at the top of the panel. */}
-            <TopBar menuOpen={menuOpen} onMenu={() => toggleLayer('account')} onHelp={() => openLayer('help')} hideHelp={survival.on} />
-            <Floating><AccountMenu open={menuOpen} onClose={closeMenu} onTrip={routeTo} /></Floating>
+            <TopBar menuOpen={menuOpen} onMenu={() => toggleLayer('account')} onHelp={() => openLayer('help')} hideHelp={survival.on} onReport={() => openLayer('report')} />
+            <Floating><AccountMenu open={menuOpen} onClose={closeMenu} onTrip={routeTo} session={session} onSignOut={signOut} /></Floating>
             <MapTools view={view} showAreas={showAreas} onShowAreas={setShowAreas} showPlaces={showPlaces} onShowPlaces={setShowPlaces}
               threeD={threeD} onThreeD={() => setThreeD(!threeD)} onLocate={onLocateBtn} />
-            <NavDock view={view} onView={go} alertCount={survival.alerts.length} walk={walkNav} call={juno.callOn} hidden={dockHidden} />
+            <NavDock view={view} onView={go} alertCount={survival.alerts.length + live.crimes.filter((a) => a.source !== 'police' && Date.now() - Date.parse(a.time) < 2 * 3600_000).length} walk={walkNav} call={juno.callOn} hidden={dockHidden} />
             <PickBanner label={pickLabel} onCancel={cancelPick} />
             <DangerBanner notice={notice} onClose={closeNotice} />
             <HelpSheet open={helpOpen} onClose={closeHelp} hasPeople={walk.contacts.length > 0}
               onTellPeople={walk.sos} onAddPeople={() => setView('walk')} onSafePlace={() => setView('places')} />
             <CheckInOverlay walk={walk} />
             <AlertScreen walk={walk} />
+            <ReportSheet open={reportOpen} onClose={closeReport} name={session?.name ?? ''} onSubmit={live.report} pickActive={pickLabel !== null} />
             <Toast toast={toast} onClose={closeToast} />
           </div>
         </AppContext.Provider>
       )}
       <ServerBanner />
+      {!session && <SignIn onSignedIn={setSession} />}
     </>
   );
 }

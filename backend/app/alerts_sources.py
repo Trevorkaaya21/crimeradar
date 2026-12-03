@@ -32,6 +32,9 @@ USGS_FEED_URL = "https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/2.5_d
 IPAWS_URL = "https://www.fema.gov/api/open/v1/IpawsArchivedAlerts"
 SEATTLE_FIRE_URL = "https://data.seattle.gov/resource/kzjm-xkqj.json"
 SEATTLE_FIRE_DATASET = "kzjm-xkqj"
+# SPD 911 calls ("Call Data"). The city publishes them a few days late, so this is recent, not live.
+SPD_CALLS_URL = "https://data.seattle.gov/resource/33kz-ixgy.json"
+SPD_CALLS_DATASET = "33kz-ixgy"
 
 # Washington State, generous box (west, south, east, north) for the IPAWS geo filter.
 WA_BBOX = (-124.9, 45.5, -116.9, 49.1)
@@ -394,3 +397,44 @@ def parse_seattle_fire(rows: list[dict]) -> list[dict]:
             "hidden": hide_call(row.get("type")),
         })
     return calls
+
+
+async def fetch_spd_calls(client, days: int = 7, now: datetime | None = None, limit: int = 4000) -> list[dict]:
+    """The newest published SPD 911 calls (priority 1-3) of the last `days` days."""
+    now = now or datetime.now(timezone.utc)
+    since = (now - timedelta(days=days)).astimezone(SEATTLE_TZ).strftime("%Y-%m-%dT%H:%M:%S")
+    r = await client.get(SPD_CALLS_URL, params={
+        "$select": "cad_event_number,cad_event_original_time_queued,initial_call_type,final_call_type,priority,"
+                   "dispatch_latitude,dispatch_longitude,dispatch_neighborhood",
+        "$where": f"cad_event_original_time_queued > '{since}' AND call_type = '911' AND priority in ('1','2','3')",
+        "$order": "cad_event_original_time_queued DESC", "$limit": str(limit)})
+    r.raise_for_status()
+    return r.json()
+
+
+def parse_spd_calls(rows: list[dict]) -> list[dict]:
+    """SPD call rows -> street-crime 911 calls with a location (others are left out). Times are Seattle local."""
+    from .alerts_rules import police_call_kind
+    out: dict[str, dict] = {}
+    for row in rows:
+        number, when = row.get("cad_event_number"), row.get("cad_event_original_time_queued")
+        call_type = (row.get("initial_call_type") or row.get("final_call_type") or "").strip()
+        if not number or not when or police_call_kind(call_type) is None:
+            continue
+        try:
+            lat, lng = float(row["dispatch_latitude"]), float(row["dispatch_longitude"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        if not (47.48 <= lat <= 47.75 and -122.46 <= lng <= -122.22):
+            continue  # redacted or outside the city
+        local = datetime.fromisoformat(when.replace("Z", ""))
+        out[number] = {
+            "source_call_id": number,
+            "call_time": local.replace(tzinfo=SEATTLE_TZ) if local.tzinfo is None else local,
+            "call_type": call_type[:150],
+            "priority": int(row["priority"]) if str(row.get("priority", "")).isdigit() else None,
+            "lat": round(lat, 4), "lng": round(lng, 4),
+            "neighborhood": (row.get("dispatch_neighborhood") or "").title()[:60] or None,
+        }
+    return list(out.values())
+

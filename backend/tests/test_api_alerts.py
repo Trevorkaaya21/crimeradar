@@ -407,8 +407,8 @@ def test_active_bad_parameters(client, body):
 
 def test_status(client):
     body = client.get("/api/alerts/status").json()
-    assert [s["source"] for s in body["sources"]] == ["nws", "usgs", "ipaws", "seattle_fire"]
-    nws, usgs, ipaws, fire = body["sources"]
+    assert [s["source"] for s in body["sources"]] == ["nws", "usgs", "ipaws", "seattle_fire", "spd_calls"]
+    nws, usgs, ipaws, fire, police = body["sources"]
     assert nws["total"] >= nws["active"] >= 3
     assert set(nws) == {"source", "name", "lastAttemptAt", "lastSuccessAt", "lastError", "lastCount",
                         "newestItemAt", "active", "total"}
@@ -416,6 +416,7 @@ def test_status(client):
     assert (usgs["active"], usgs["total"]) == (2, 2)
     assert (ipaws["active"], ipaws["total"], ipaws["lastSuccessAt"]) == (0, 0, None)
     assert (fire["active"], fire["total"]) == (3, 4)  # calls in the last 2 hours, stored
+    assert (police["active"], police["total"]) == (0, 0)
 
 
 # ---- snapshot ----------------------------------------------------------
@@ -483,6 +484,8 @@ def feed_handler(request: httpx.Request) -> httpx.Response:
         return httpx.Response(200, json=load("ipaws_alerts.json"))
     if url.startswith(src.SEATTLE_FIRE_URL):
         return httpx.Response(200, json=load("seattle_fire.json"))
+    if url.startswith(src.SPD_CALLS_URL):
+        return httpx.Response(200, json=load("spd_calls.json"))
     raise AssertionError(f"unexpected request {url}")
 
 
@@ -508,7 +511,7 @@ def test_refresh_nws_fills_zone_shapes_and_saves_snapshot(tmp_path):
     assert asyncio.run(_refresh(s, "nws"))["zones_fetched"] == 0
 
 
-@pytest.mark.parametrize("name,count", [("usgs", 3), ("ipaws", 2), ("seattle_fire", 6)])
+@pytest.mark.parametrize("name,count", [("usgs", 3), ("ipaws", 2), ("seattle_fire", 6), ("spd_calls", 2)])
 def test_refresh_other_feeds(name, count):
     s = AlertStore()
     asyncio.run(_refresh(s, name))
@@ -542,12 +545,12 @@ def test_run_refresher_fetches_every_feed_until_cancelled():
         task = asyncio.create_task(alerts_store.run_refresher(s, client=mock_client(), tick=0.01))
         for _ in range(500):
             await asyncio.sleep(0.01)
-            if len(s.feed_status()) == 4:
+            if len(s.feed_status()) == 5:
                 break
         await alerts_store.stop(task)
         return task
 
     task = asyncio.run(run())
     assert task.cancelled()
-    assert set(s.feed_status()) == {"nws", "usgs", "ipaws", "seattle_fire"}
+    assert set(s.feed_status()) == {"nws", "usgs", "ipaws", "seattle_fire", "spd_calls"}
     assert all(st["last_error"] is None for st in s.feed_status().values())
