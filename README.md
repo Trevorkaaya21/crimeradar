@@ -164,6 +164,22 @@ avoiding the severe zone, with step-by-step guidance such as *"Head southeast ·
 `GET /api/simulate/presets` has six ready-made demo scenarios, and every scenario has a share link.
 Results are labeled as simulations: explainable rules of thumb, not official hazard modelling.
 
+### 9. Live crime alerts: reports from users and Seattle's 911 dispatches
+
+- **Report a crime** (the button beside Help): what happened, where (your location or a tap on the map), a photo,
+  whether others should avoid the spot, and what happened in your own words. Every user sees it for 24 hours,
+  marked unverified. Photos lose their GPS and camera metadata; three "not accurate" marks hide a report.
+- **Live 911:** Seattle Fire's real-time 911 dispatches (every 5 minutes: fires, crashes, rescues, gas leaks and
+  "scenes of violence") and Seattle Police 911 crime calls (the city publishes these a few days late). Medical calls
+  and calls about homes or people in crisis are never shown. Nobody can hear 911 calls: these are the city's text logs.
+- **Alerts for everyone:** the app checks the live feed every 30 seconds and alerts you to new crimes near you.
+  The Alerts screen lists crime alerts first, then calamity alerts.
+- **Routes change:** `POST /api/routes` asks for a route around every crime of the last 3 hours and moves the
+  recommendation off any route that passes one. During a trip, a crime reported on the road ahead re-routes you.
+- **Demo sign-in:** the app opens on a sign-in page with the demo account filled in. There are no server accounts.
+
+On a free host without a persistent disk, user reports last until the server restarts.
+
 ---
 
 ## Does it work? The proof
@@ -402,6 +418,9 @@ Interactive docs at `/docs` when the backend runs. All paths start with `/api`.
 | `POST /parking` | Parking spots ranked for your stay |
 | `POST /assistant` | The trip assistant's answer, the facts behind it and the number checker's result |
 | `POST /alerts/active` | Official alerts and nearby 911 incidents for a point, and whether survival mode should start |
+| `GET /live` | User crime reports, live Seattle Fire 911 dispatches and recent SPD 911 crime calls, for the whole city |
+| `POST /reports` · `GET /reports` · `GET /reports/{id}/photo` | Report a crime · the reports of the last 24 hours · a report's photo |
+| `POST /reports/{id}/flag` · `POST /reports/{id}/remove` | Mark a report as not accurate · remove your own report |
 | `GET /alerts?bbox=` · `GET /alerts/status` | Alerts on the map · feed health |
 | `POST /hazard/classify` · `GET /hazard/model` | Hazard type and severity for alert text · model info |
 | `GET /hazards` | Hazards and the kinds of safe place for each |
