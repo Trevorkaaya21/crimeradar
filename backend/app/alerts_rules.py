@@ -155,3 +155,53 @@ def incident_hazard(call_type: str | None) -> str:
         if keyword in text:
             return hazard
     return "other"
+
+
+# ---- live 911 dispatches: what kind of emergency ------------------------------------------------
+# Seattle Fire's real-time 911 log mixes fires, crashes, rescues and "scenes of violence" (an assault or a
+# shooting where the fire crew waits for police). Medical calls stay hidden (hide_call): they are about a
+# person, not a place to avoid. Alarm calls are almost always false and are hidden from the live feed too.
+
+ALARM_CALL_KEYWORDS = ("alarm", "co detector", "investigate out of service", "standby")
+DISPATCH_KINDS: tuple[tuple[str, str], ...] = (
+    ("scenes of violence", "crime"), ("shooting", "crime"), ("stabbing", "crime"), ("assault", "crime"),
+    ("hazardous mat", "hazmat"), ("hazmat", "hazmat"), ("hzmt", "hazmat"), ("natural gas", "hazmat"),
+    ("fuel spill", "hazmat"), ("unk odor", "hazmat"),
+    ("mvi", "traffic"), ("motor vehicle", "traffic"),
+    ("rescue", "rescue"), ("water job", "rescue"), ("wires down", "rescue"),
+    ("fire", "fire"), ("burn", "fire"),
+)
+DISPATCH_KIND_LABEL = {"crime": "Violence or shooting", "fire": "Fire", "traffic": "Crash", "hazmat": "Gas or chemical",
+                       "rescue": "Rescue", "other": "Emergency"}
+
+
+def dispatch_kind(call_type: str | None) -> str | None:
+    """crime | fire | traffic | hazmat | rescue | other, or None for a call the live feed leaves out."""
+    text = (call_type or "").lower()
+    if not text or hide_call(text) or any(k in text for k in ALARM_CALL_KEYWORDS):
+        return None
+    for keyword, kind in DISPATCH_KINDS:
+        if keyword in text:
+            return kind
+    return "other"
+
+
+# SPD 911 calls (data.seattle.gov "Call Data", published a few days late). Only calls about a crime someone
+# could run into on the street are shown. Calls about a household or a person in crisis are left out on
+# purpose: their location is usually someone's home.
+POLICE_CRIME_KEYWORDS = (
+    "shot", "shooting", "gun", "weapon", "wpn", "stab", "knife", "assault", "aslt", "fight", "robbery", "rob ",
+    "carjack", "burg",
+    "burglary", "theft", "shoplift", "car prowl", "vandal", "property damage", "harass", "threat",
+    "kidnap", "abduct", "prowler",
+)
+POLICE_PRIVATE_KEYWORDS = ("dv", "domestic", "welfare", "mental", "suicid", "overdose", "juvenile", "child",
+                           "missing", "sexual", "rape", "elder", "custodial", "trespass")
+
+
+def police_call_kind(call_type: str | None) -> str | None:
+    """'crime' for a street-crime 911 call, None for a call that is not shown."""
+    text = f" {(call_type or '').lower()} "
+    if any(k in text for k in POLICE_PRIVATE_KEYWORDS):
+        return None
+    return "crime" if any(k in text for k in POLICE_CRIME_KEYWORDS) else None

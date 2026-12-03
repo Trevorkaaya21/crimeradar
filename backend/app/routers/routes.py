@@ -11,6 +11,7 @@ from typing import Literal
 from fastapi import APIRouter, HTTPException, Query, Response
 from pydantic import BaseModel, Field
 
+from .. import live
 from ..scoring import clock
 from ..scoring.riskmodel import DAY_TYPES, GRID, DataNotReady, RiskModel, get_model
 from ..scoring.routing import Route, RoutingError, get_router
@@ -63,14 +64,25 @@ def routes(req: TripRequest, response: Response) -> dict:
     response.headers.update(NO_STORE)
     model = model_or_503()
     depart = departure_or_422(req.leaveAt)
+    # Crimes of the last hours (user reports, 911 "scenes of violence") matter only for a trip that starts now:
+    # the routes are asked to go around them, and the recommendation moves off any route that passes one.
+    now_trip = req.leaveAt in (None, "", "now")
+    crimes = live.route_crimes() if now_trip else []
     try:
-        return plan_trip(get_router(), model, (req.origin.lat, req.origin.lng),
+        plan = plan_trip(get_router(), model, (req.origin.lat, req.origin.lng),
                          (req.destination.lat, req.destination.lng), req.mode, req.lens, depart,
-                         req.preference, req.saferDetour)
+                         req.preference, req.saferDetour, [(c["lat"], c["lng"]) for c in crimes])
     except TripError as exc:
         raise HTTPException(422, str(exc)) from None
     except RoutingError as exc:
         raise HTTPException(502, str(exc)) from None
+    if now_trip:
+        live.apply_to_plan(plan, crimes=crimes)
+    else:
+        plan["liveNote"] = None
+        for r in plan["routes"]:
+            r["live"] = []
+    return plan
 
 
 @router.post("/routes/timeline")

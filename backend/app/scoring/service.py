@@ -6,6 +6,7 @@ and verify them (`facts`).
 
 from __future__ import annotations
 
+import math
 from datetime import datetime, timedelta
 
 from ..geo import Pt, haversine, in_seattle
@@ -16,6 +17,8 @@ from .riskmodel import GRID, RiskModel
 from .routing import Route, Router, RoutingError, distinct
 
 MAX_AVOID = 8
+LIVE_AVOID_M = 60        # half the side of the square kept clear around a crime reported in the last hours
+LIVE_END_M = 150         # a crime this close to the start or the destination cannot be avoided
 BETTER_TIME_GAIN = 0.2          # suggest leaving at another time only if exposure drops by 20%+
 ROLE_LABEL = {"best": "Recommended", "mid": "Moderate", "worst": "Most exposed"}
 
@@ -38,14 +41,31 @@ def _avoid_rings(model_hotspots: list[dict], start: Pt, end: Pt) -> list[list[Pt
     return rings
 
 
+def live_rings(points: list[Pt], start: Pt, end: Pt) -> list[list[Pt]]:
+    """Squares around crimes reported in the last hours (not the ones at the start or the destination)."""
+    rings = []
+    for lat, lng in points:
+        if min(haversine((lat, lng), start), haversine((lat, lng), end)) <= LIVE_END_M:
+            continue
+        dlat = LIVE_AVOID_M / 110_540
+        dlng = LIVE_AVOID_M / (111_320 * max(0.2, math.cos(math.radians(lat))))
+        rings.append([(lat - dlat, lng - dlng), (lat - dlat, lng + dlng), (lat + dlat, lng + dlng),
+                      (lat + dlat, lng - dlng), (lat - dlat, lng - dlng)])
+    return rings[:MAX_AVOID]
+
+
 def candidate_routes(router: Router, model: RiskModel, start: Pt, end: Pt, mode: str, lens: str,
-                     depart: datetime, safer_detour: bool = True) -> list[Route]:
+                     depart: datetime, safer_detour: bool = True, avoid_points: list[Pt] | None = None) -> list[Route]:
     routes = router.routes(start, end, mode)
-    if safer_detour and routes:
+    live = live_rings(avoid_points or [], start, end)
+    if (safer_detour or live) and routes:
         fastest = routes[0]
         scored = model.route_exposure(fastest.coords, fastest.duration, depart, lens, mode)
-        rings = _avoid_rings(scored.get("hotspots", []), start, end)
+        # Live crimes come first: a route around a crime reported an hour ago matters more than a risky block.
+        rings = (live + (_avoid_rings(scored.get("hotspots", []), start, end) if safer_detour else []))[:MAX_AVOID]
         safer = router.valhalla_avoiding(mode, start, end, rings)
+        if safer is None and live:
+            safer = router.valhalla_avoiding(mode, start, end, live)
         if safer and safer.duration > 0:
             merged = distinct([*routes, safer], limit=4)
             if any(r is safer for r in merged):
@@ -58,13 +78,15 @@ def candidate_routes(router: Router, model: RiskModel, start: Pt, end: Pt, mode:
 
 
 def plan_trip(router: Router, model: RiskModel, start: Pt, end: Pt, mode: str = "walk", lens: str = "walk",
-              depart: datetime | None = None, preference: str = "balanced", safer_detour: bool = True) -> dict:
+              depart: datetime | None = None, preference: str = "balanced", safer_detour: bool = True,
+              avoid_points: list[Pt] | None = None) -> dict:
+    """Up to 3 scored routes. `avoid_points`: crimes reported in the last hours; a route around them is asked for."""
     if not (in_seattle(*start) and in_seattle(*end)):
         raise TripError("CrimeRadar covers Seattle only: both places must be inside the city.")
     if haversine(start, end) < 30:
         raise TripError("The start and the destination are the same place. Choose a destination farther away.")
     depart = depart or clock.now().replace(tzinfo=None)  # Seattle's clock, not the server's
-    routes = candidate_routes(router, model, start, end, mode, lens, depart, safer_detour)
+    routes = candidate_routes(router, model, start, end, mode, lens, depart, safer_detour, avoid_points)
     if not routes:
         raise RoutingError("No route was found between these places.")
     return score_routes(model, routes, mode, lens, depart, preference)

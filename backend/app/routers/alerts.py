@@ -28,6 +28,7 @@ FEEDS = {
     "usgs": "USGS earthquakes (M2.5+, past day)",
     "ipaws": "FEMA IPAWS alert archive (OpenFEMA, delayed)",
     "seattle_fire": "Seattle Fire real-time 911 dispatches",
+    "spd_calls": "Seattle Police 911 calls (published a few days late)",
 }
 SIMPLIFY_DEG = 0.001
 DECIMALS = 5

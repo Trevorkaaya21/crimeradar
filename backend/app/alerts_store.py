@@ -43,8 +43,8 @@ from .geo import haversine
 
 log = logging.getLogger("crimeradar.alerts")
 
-SOURCES = ("nws", "usgs", "ipaws", "seattle_fire")
-INTERVALS = {"usgs": 60, "nws": 120, "seattle_fire": 300, "ipaws": 3600}  # seconds
+SOURCES = ("nws", "usgs", "ipaws", "seattle_fire", "spd_calls")
+INTERVALS = {"usgs": 60, "nws": 120, "seattle_fire": 300, "ipaws": 3600, "spd_calls": 1800}  # seconds
 MAX_BACKOFF = 1800
 TICK = 5
 
@@ -55,6 +55,7 @@ NO_EXPIRES = timedelta(days=1)      # a message without `expires` counts for a d
 ENDED_KEEP = timedelta(days=1)      # ended alerts are dropped a day after they were last fetched
 INCIDENT_RADIUS_M = 1000
 INCIDENT_HOURS = 2
+POLICE_KEEP = timedelta(days=7)     # SPD calls are published a few days late: keep a week of them
 
 SNAPSHOT_NAME = "alerts_snapshot.json"
 SNAPSHOT_VERSION = 1
@@ -144,6 +145,7 @@ class AlertStore:
         self.lock = threading.RLock()
         self.alerts: dict[tuple[str, str], dict] = {}
         self.calls: dict[str, dict] = {}
+        self.police: dict[str, dict] = {}
         self.zones: dict[str, dict] = {}
         self.status: dict[str, dict] = {}
 
@@ -250,6 +252,12 @@ class AlertStore:
                 self.calls[c["source_call_id"]] = dict(c)
         return len(calls)
 
+    def upsert_police(self, calls: list[dict]) -> int:
+        with self.lock:
+            for c in calls:
+                self.police[c["source_call_id"]] = dict(c)
+        return len(calls)
+
     def prune(self, now: datetime | None = None) -> None:
         now = now or utcnow()
         with self.lock:
@@ -259,6 +267,8 @@ class AlertStore:
             oldest_call = now - timedelta(hours=self.fire_hours)
             for key in [k for k, c in self.calls.items() if c["call_time"] < oldest_call]:
                 del self.calls[key]
+            for key in [k for k, c in self.police.items() if c["call_time"] < now - POLICE_KEEP]:
+                del self.police[key]
 
     def record_status(self, feed: str, ok: bool, count: int | None = None, newest: datetime | None = None,
                       error: str | None = None, now: datetime | None = None) -> None:
@@ -337,7 +347,21 @@ class AlertStore:
             since = now - timedelta(hours=INCIDENT_HOURS)
             counts["seattle_fire"] = [sum(1 for c in self.calls.values() if c["call_time"] > since),
                                       len(self.calls)]
+            counts["spd_calls"] = [len(self.police), len(self.police)]
         return {k: (v[0], v[1]) for k, v in counts.items()}
+
+    def recent_calls(self, hours: float, now: datetime | None = None) -> list[dict]:
+        """Seattle Fire calls of the last `hours` with a location, newest first (copies)."""
+        since = (now or utcnow()) - timedelta(hours=hours)
+        with self.lock:
+            calls = [dict(c) for c in self.calls.values() if c["call_time"] > since and c.get("lat") is not None]
+        return sorted(calls, key=lambda c: c["call_time"], reverse=True)
+
+    def police_calls(self, limit: int = 200) -> list[dict]:
+        """The newest published SPD street-crime 911 calls, newest first (copies)."""
+        with self.lock:
+            calls = [dict(c) for c in self.police.values()]
+        return sorted(calls, key=lambda c: c["call_time"], reverse=True)[:limit]
 
     def feed_status(self) -> dict[str, dict]:
         with self.lock:
@@ -358,10 +382,11 @@ class AlertStore:
                 item["geom"] = mapping(a["geom"]) if a["geom"] is not None else None
                 alerts.append(item)
             calls = [{**c, "call_time": _iso(c["call_time"])} for c in self.calls.values()]
+            police = [{**c, "call_time": _iso(c["call_time"])} for c in self.police.values()]
             status = {f: {k: (_iso(v) if k in STATUS_TIMES else v) for k, v in s.items()}
                       for f, s in self.status.items()}
         return {"version": SNAPSHOT_VERSION, "savedAt": _iso(utcnow()),
-                "alerts": alerts, "calls": calls, "status": status}
+                "alerts": alerts, "calls": calls, "police": police, "status": status}
 
     def save_snapshot(self, path: Path | None = None) -> None:
         path = path or self.snapshot
@@ -388,13 +413,14 @@ class AlertStore:
                 a["point"] = tuple(a["point"]) if a.get("point") else None
                 alerts[(a["source"], a["source_id"])] = a
             calls = {c["source_call_id"]: {**c, "call_time": _parse(c["call_time"])} for c in data["calls"]}
+            police = {c["source_call_id"]: {**c, "call_time": _parse(c["call_time"])} for c in data.get("police", [])}
             status = {f: {k: (_parse(v) if k in STATUS_TIMES else v) for k, v in s.items()}
                       for f, s in data["status"].items()}
         except Exception as exc:
             log.warning("ignoring alerts snapshot %s (%s: %s)", path, type(exc).__name__, exc)
             return False
         with self.lock:
-            self.alerts, self.calls, self.status = alerts, calls, status
+            self.alerts, self.calls, self.police, self.status = alerts, calls, police, status
         log.info("alerts snapshot loaded: %d alerts, %d calls", len(alerts), len(calls))
         return True
 
@@ -424,6 +450,10 @@ class AlertStore:
             summary["calls"] = self.upsert_calls(rows)
             summary["shown"] = sum(1 for c in rows if not c["hidden"])
             newest = _newest(rows, "call_time")
+        elif name == "spd_calls":
+            rows = src.parse_spd_calls(payload)
+            summary["calls"] = self.upsert_police(rows)
+            newest = _newest(rows, "call_time")
         else:
             raise ValueError(f"unknown source {name}")
         return summary, rows, newest
@@ -438,6 +468,8 @@ class AlertStore:
             payload = await src.fetch_ipaws(client, days=self.ipaws_days)
         elif name == "seattle_fire":
             payload = await src.fetch_seattle_fire(client, hours=self.fire_hours)
+        elif name == "spd_calls":
+            payload = await src.fetch_spd_calls(client)
         else:
             raise ValueError(f"unknown source {name}")
         summary, rows, newest = await asyncio.to_thread(self._apply, name, payload)
