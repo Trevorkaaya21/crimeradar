@@ -43,6 +43,8 @@ export default function RouteCard({ route: r, plan, selected, onSelect }: Props)
     : vs === null ? 'exposure not compared'
       : vs < 0 ? `${-vs}% less crime exposure than the fastest`
         : vs > 0 ? `${vs}% more crime exposure than the fastest` : 'same crime exposure as the fastest';
+  // Live reports near the route, the ones on the way first (one at the start or the destination cannot be avoided).
+  const liveNear = [...(r.live ?? [])].sort((a, b) => Number(a.atEnd) - Number(b.atEnd));
   const levelWord = r.level === 'unknown' ? 'not scored' : `${LEVEL_WORD[r.level].toLowerCase()} risk`;
   return (
     <div className={`route-card role-${r.role}`} role="button" tabIndex={0} aria-pressed={selected}
@@ -52,7 +54,7 @@ export default function RouteCard({ route: r, plan, selected, onSelect }: Props)
       onKeyDown={(e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target === e.currentTarget) { e.preventDefault(); onSelect(); } }}>
       {r.tags.length > 0 && (
         <div className="route-tags">
-          {r.tags.map((t, i) => <span key={t} className={i === 0 ? `tag tag-role tag-${r.role}` : t === 'Over your time limit' ? 'tag tag-warn' : 'tag tag-plain'}>{t}</span>)}
+          {r.tags.map((t, i) => <span key={t} className={i === 0 ? `tag tag-role tag-${r.role}` : t === 'Over your time limit' || t === 'Live report on the way' ? 'tag tag-warn' : 'tag tag-plain'}>{t}</span>)}
         </div>
       )}
       <div className="route-top">
@@ -67,6 +69,12 @@ export default function RouteCard({ route: r, plan, selected, onSelect }: Props)
           <span>{r.extraMinutes > 0 ? `+${r.extraMinutes} min · ` : ''}arrive {r.arriveAt}</span>
         </div>
       </div>
+      {liveNear.length > 0 && (
+        <p className="route-live" role="note">
+          <Icon name="alert" className="icon-sm" />
+          <span><b>{liveNear[0].label}</b> {liveNear[0].source === 'report' ? 'reported' : 'on a 911 call'} {liveNear[0].minutesAgo < 2 ? 'just now' : `${liveNear[0].minutesAgo} min ago`}, {liveNear[0].atEnd ? 'near where you start or arrive' : `${liveNear[0].distanceM} m from this route`}{liveNear.length > 1 ? ` (+${liveNear.length - 1} more)` : ''}.</span>
+        </p>
+      )}
       <div className="route-more" inert={!selected}>
         <div className="route-more-in">
           <div className="route-mid">

@@ -51,6 +51,8 @@ export interface DrawRoute {
   segments?: { level: string; coordinates: [number, number][] }[];
 }
 export interface ParkingMarker extends LatLng { id: string; title: string }
+/** A live alert on the map: a crime report from a user or a live 911 dispatch. */
+export interface LiveMarker extends LatLng { id: string; kind: 'report' | 'crime' | 'fire' | 'traffic' | 'hazmat' | 'rescue' | 'other'; title: string; lines: string[]; fresh?: boolean }
 
 export function markerEl(cls: string, title?: string): HTMLDivElement {
   const wrap = document.createElement('div');
@@ -121,6 +123,7 @@ export class MapController {
   private blipMarkers: Marker[] = [];
   private areaMarkers: Marker[] = [];
   private parkMarkers: Marker[] = [];
+  private liveMarkers: Marker[] = [];
   private named: Record<string, Marker | null> = {};
   private riskMode: 'flat' | '3d' | 'none' = 'none';
   private riskFaint = false;
@@ -544,6 +547,24 @@ export class MapController {
       if (onPick) el.addEventListener('click', (ev) => { ev.stopPropagation(); onPick(i); });
       return new maplibregl.Marker({ element: el, anchor: 'bottom' }).setLngLat([s.lng, s.lat]).addTo(this.map);
     });
+  }
+
+  /** Live alerts: user crime reports and 911 dispatches. A tap opens what happened and when. */
+  setLive(items: LiveMarker[]) {
+    for (const m of this.liveMarkers) m.remove();
+    this.liveMarkers = items.map((it) => {
+      const el = markerEl(`live-pin kind-${it.kind}${it.fresh ? ' is-fresh' : ''}`, it.title);
+      el.setAttribute('role', 'button');
+      el.setAttribute('aria-label', `${it.title}. ${it.lines.join('. ')}`);
+      el.addEventListener('click', (ev) => { ev.stopPropagation(); this.popupAt(it.lat, it.lng, tipNode(it.title, it.lines)); });
+      return new maplibregl.Marker({ element: el }).setLngLat([it.lng, it.lat]).addTo(this.map);
+    });
+  }
+
+  /** Open a live alert's details at its place (from a list outside the map). */
+  showLive(item: LiveMarker) {
+    this.flyTo(item.lat, item.lng, 16);
+    this.popupAt(item.lat, item.lng, tipNode(item.title, item.lines));
   }
 
   // ---------- routes ----------

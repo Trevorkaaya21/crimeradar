@@ -333,6 +333,9 @@ export default function DirectionsView({ dir, setDir, onStart, hazard }: Props) 
               {' '}{plan.preference} choice{plan.maximumAllowedMinutes != null ? `, time limit ${plan.maximumAllowedMinutes} min` : ''}.
             </p>
             <p className="route-why" role="status"><b>Why {plan.recommendedId}? </b>{plan.explanation}</p>
+            {plan.liveNote && plan.liveNote !== plan.explanation && (
+              <p className="route-live" role="note"><Icon name="alert" className="icon-sm" /><span>{plan.liveNote}</span></p>
+            )}
             {plan.betterTime && (
               <div className="better-time">
                 <Icon name="clock" className="icon-sm" />

@@ -126,6 +126,13 @@ pairs = [
     ('SIM muted on panel', '#b9a98f', over('#241c14', 0.86, '#1d1710'), 4.5),
     ('SIM accent on panel', '#7bbf8a', '#241c14', 4.5),
     ('SIM run button text', '#12301c', '#7bbf8a', 4.5),
+    ('REPORT button text', '#fff6ea', '#2a2118', 4.5),
+    ('REPORT button flag icon', '#ffb59f', '#2a2118', 3.0),
+    ('REPORT chosen kind', '#fff6ea', '#2a2118', 4.5),
+    ('REPORT 911 note on tint', '#a02e1a', over('#c8472f', 0.12, PANEL), 4.5),
+    ('LIVE pin mark', '#ffffff', '#b23a26', 3.0),
+    ('LIVE crime pin edge on map', '#ffffff', '#7a1f12', 3.0),
+    ('SIGNIN demo note', '#2a2118', over('#1f5a46', 0.10, PANEL), 4.5),
 ]
 
 bad = 0

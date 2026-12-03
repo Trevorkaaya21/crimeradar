@@ -1,22 +1,29 @@
-// Alerts: official alerts for your location with freshness, the hazard outlook, the hazard map layer,
-// and survival mode (turn on, or a DEMO that simulates an alert).
+// Alerts: crime alerts first (user reports and 911), then calamity alerts: official alerts for your location with
+// freshness, live fire and rescue dispatches, the hazard outlook, the hazard map layer, and survival mode (turn on,
+// or a DEMO that simulates an alert).
 
 import { useState } from 'react';
-import { SCORED_HAZARDS, type Alert, type AlertsStatus, type Incident, type Outlook } from '../../api';
+import { SCORED_HAZARDS, type Alert, type AlertsStatus, type Outlook } from '../../api';
 import { useApp } from '../../context';
 import type { AlertsState, Optional } from '../../hooks/safety';
-import { formatTime, relativeTime } from '../../lib/format';
+import type { Live } from '../../hooks/useLive';
+import { distM } from '../../lib/geo';
+import { agoText, type CrimeAlert } from '../../lib/reports';
+import { formatDistance, formatTime, relativeTime } from '../../lib/format';
 import { EXPOSURE_RAMP } from '../../lib/map/style';
 import LocationBar from '../LocationBar';
 import { Icon } from '../ui';
 import AlertCard, { sourceFreshness } from './AlertCard';
+import CrimeAlerts from './CrimeAlerts';
 import OutlookCard from './OutlookCard';
 
 export type LayerState = 'idle' | 'loading' | 'ready' | 'unavailable';
 
 interface Props {
+  live: Live;
+  onShowLive: (a: CrimeAlert) => void;
+  onReport: () => void;
   alerts: Alert[];
-  incidents: Incident[];
   state: AlertsState;
   status: AlertsStatus | null;
   statusError: string | null;
@@ -33,7 +40,9 @@ interface Props {
 
 export default function AlertsView(props: Props) {
   const { hazards, location } = useApp();
-  const { alerts, incidents, state, defaultHazard, demoActive } = props;
+  const { alerts, state, defaultHazard, demoActive, live } = props;
+  const [allDispatches, setAllDispatches] = useState(false);
+  const dispatches = location ? [...live.emergencies].sort((a, b) => distM(location, a) - distM(location, b)) : live.emergencies;
   const [hazard, setHazard] = useState('');
   const chosen = hazard || defaultHazard;
   const sources = sourceFreshness(props.status);
@@ -43,8 +52,11 @@ export default function AlertsView(props: Props) {
     <section aria-label="Alerts">
       <div className="section"><LocationBar /></div>
 
-      <div className="section">
-        <div className="section-title"><span>Active alerts</span>{alerts.length > 0 && <small>{alerts.length}</small>}</div>
+      <CrimeAlerts live={live} onShow={props.onShowLive} onReport={props.onReport} />
+
+      <div className="section calamity-alerts">
+        <div className="section-title"><span>Calamity alerts</span>{alerts.length > 0 && <small>{alerts.length}</small>}</div>
+        <p className="hint" style={{ marginTop: 0 }}>Earthquakes, floods, storms, fires and other official alerts for where you are.</p>
         {!location && !demoActive && <p className="hint">Set your location to check official alerts for where you are.</p>}
         {state.error && <p className="form-error">{state.error}</p>}
         {location && state.loading && !state.data && <div className="skeleton skeleton-sm" aria-hidden="true" />}
@@ -52,11 +64,24 @@ export default function AlertsView(props: Props) {
           <p className="ok-note"><Icon name="shield" className="icon-sm" />No active official alerts for your location.</p>
         )}
         <div className="alert-list">{alerts.map((a) => <AlertCard key={a.id} alert={a} />)}</div>
-        {incidents.length > 0 && (
-          <details className="incidents">
-            <summary>{incidents.length} nearby incident{incidents.length > 1 ? 's' : ''} (unconfirmed reports)</summary>
-            <ul>{incidents.map((i) => <li key={i.id}>{i.type}{i.distanceKm != null && ` · ${i.distanceKm.toFixed(1)} km`}{i.time && ` · ${relativeTime(i.time)}`}</li>)}</ul>
-          </details>
+        {dispatches.length > 0 && (
+          <div className="dispatches">
+            <b className="dispatch-title"><Icon name="bolt" className="icon-sm" />Live 911 dispatches: fire, crashes, rescues <small>last 3 hours</small></b>
+            <ul className="crime-list compact">
+              {(allDispatches ? dispatches : dispatches.slice(0, 6)).map((d) => (
+                <li key={d.id} className={`crime-card src-dispatch kind-${d.kind}`}>
+                  <div className="crime-top">
+                    <span className="crime-dot" aria-hidden="true" />
+                    <div className="crime-main"><b>{d.label}</b>
+                      <span className="crime-meta">{agoText(d.time)}{location ? ` · ${formatDistance(distM(location, d))} away` : ''} · {d.detail}</span></div>
+                    <button className="link" type="button" onClick={() => props.onShowLive({ id: d.id, source: 'fire', title: d.label, detail: d.detail, lat: d.lat, lng: d.lng, time: d.time, avoid: false })}>Map</button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+            {dispatches.length > 6 && <button className="link" type="button" onClick={() => setAllDispatches(!allDispatches)}>{allDispatches ? 'Show fewer' : `Show all ${dispatches.length}`}</button>}
+            <p className="hint">From Seattle Fire's real-time 911 log, every 5 minutes. Medical calls are not shown.</p>
+          </div>
         )}
         <p className="hint fresh-line">
           {location && state.checkedAt && <>Checked {formatTime(new Date(state.checkedAt).toISOString())}, every minute. </>}
