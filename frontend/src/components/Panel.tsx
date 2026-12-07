@@ -1,7 +1,7 @@
-// The panel: a left column on desktop, a bottom sheet on phones. It holds the CONTENT of the screen you are on:
-// the brand, the screen's title (with the same badge as its tab), the top alert, the screen itself, and the footer.
-// The screen tabs (NavDock) are the tabs of this panel: they stick out of its edge. The controls that change the map
-// (MapTools, TopBar) are on the map, so nothing is offered in two places.
+// The panel: on a computer a drawer next to the rail at the left edge, open only while a feature is chosen there (Home is the map
+// with the From and To bar, and has no panel); its close button goes back Home. On a phone it is a bottom sheet. It holds the
+// CONTENT of the screen you are on: the screen's title (with the same icon as its rail item), the top alert, the screen itself and
+// the footer. The controls that change the map (MapTools, TopBar) are on the map, so nothing is offered in two places.
 
 import { useEffect, useRef, type ReactNode } from 'react';
 import { DEMO_FORCED, useServerState, type Alert } from '../api';
@@ -78,6 +78,12 @@ export default function Panel({ view, onHome, alerts, onAlerts, children }: Prop
           {/* Walk with me needs no server, so it has no pill. */}
           {view !== 'walk' && <ServerPill />}
         </span>
+        {/* On a computer: close the panel and go back to the map with the From and To bar. (During a trip, End trip does that.) */}
+        {view !== 'trip' && (
+          <button className="panel-close" type="button" aria-label="Close the panel and go back to the map" title="Close" onClick={onHome}>
+            <Icon name="x" />
+          </button>
+        )}
       </header>
       {topAlert && (
         <button className="alert-banner" type="button" style={{ '--sev': severityColor(topAlert.severity) } as React.CSSProperties} onClick={onAlerts}>

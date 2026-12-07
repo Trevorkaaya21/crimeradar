@@ -1,5 +1,5 @@
-// The crime map: the time card (the keys and the Day Dial, with "Play the day"), the lens keys, a few highlights in plain words, and
-// "About the numbers". On the map: the block risk from GET /api/risk/heatmap for one lens (walk, park or home), weekday or weekend and hour,
+// The crime map: the time card (the keys and the Day Dial, with "Play the day"), the lens keys, a few highlights in plain words (closed
+// until asked for), and "About the numbers". On the map: the block risk from GET /api/risk/heatmap for one lens (walk, park or home), weekday or weekend and hour,
 // flat or as 3D columns, and pulsing blips on the highest-scoring blocks. The map layer and "show lower-score blocks" are in the Layers
 // menu on the map (MapTools); they share their state with this view through lib/exploreStore.ts.
 
@@ -14,6 +14,7 @@ import { daysWord, makeInsights, type Insight } from '../../lib/insights';
 import { fmtDate } from '../../lib/format';
 import TimeCard from '../dial/TimeCard';
 import Fold from '../Fold';
+import More from '../More';
 import AboutNumbers from './AboutNumbers';
 import ExploreLegend from './ExploreLegend';
 import Highlights from './Highlights';
@@ -136,8 +137,11 @@ export default function ExploreView() {
         </div>
       </div>
 
+      {/* What stands out at this hour, in plain words: closed until asked for, so the dial and the map lead. */}
       <div className="section">
-        <Highlights insights={insights} onAct={act} />
+        <More label={`Highlights${insights.length ? ` (${insights.length})` : ''}`}>
+          <Highlights insights={insights} onAct={act} />
+        </More>
       </div>
 
       <div className="folds">

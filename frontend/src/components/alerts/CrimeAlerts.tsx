@@ -9,6 +9,7 @@ import type { Live } from '../../hooks/useLive';
 import { formatDistance } from '../../lib/format';
 import { distM } from '../../lib/geo';
 import { agoText, type CrimeAlert } from '../../lib/reports';
+import More from '../More';
 import { Icon } from '../ui';
 
 const SOURCE: Record<CrimeAlert['source'], string> = {
@@ -74,10 +75,13 @@ export default function CrimeAlerts({ live, onShow, onReport }: Props) {
           )}
         </details>
       )}
-      <p className="hint fresh-line">
-        {live.feed ? <>Checked {agoText(live.feed.updatedAt)}, every 30 seconds. </> : null}
-        User reports are unverified and kept for 24 hours. In danger? Call 911.
-      </p>
+      <p className="hint">User reports are unverified. In danger? Call 911.</p>
+      <More label="About crime alerts">
+        <p className="hint fresh-line">
+          {live.feed ? <>Checked {agoText(live.feed.updatedAt)}, every 30 seconds. </> : null}
+          User reports are kept for 24 hours.
+        </p>
+      </More>
     </div>
   );
 }

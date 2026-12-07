@@ -130,7 +130,7 @@ export function useTripRunner(plan: TripPlan | null, danger: DangerAlerts): Trip
     const startHeading = measure(coords[0], 0, false).heading;
     if (plan.survival) map.flyTo(coords[0][0], coords[0][1], 16.2, 0.04);
     else {
-      map.startNav((f) => { following = f; setProgress((p) => (p ? { ...p, following: f } : p)); }, plan.mode === 'bike' ? 17.2 : 17.8);
+      map.startNav((f) => { following = f; setProgress((p) => (p ? { ...p, following: f } : p)); }, plan.mode === 'car' ? 16.6 : plan.mode === 'bike' ? 17.2 : 17.8);
       map.navCamera(coords[0], startHeading, true);
     }
     map.setTraveler(coords[0], startHeading);

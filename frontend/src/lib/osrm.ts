@@ -1,6 +1,7 @@
-// Walking route for survival guidance from the public OSRM foot server run by FOSSGIS
-// (routing.openstreetmap.de): free, no API key. Everyday trips use POST /api/routes instead, which
-// scores routes for crime; survival guidance only needs the quickest way to a safe place.
+// Routes from the public OSRM servers run by FOSSGIS (routing.openstreetmap.de): free, no API key.
+// The walking route is for survival guidance, which only needs the quickest way to a safe place. The driving routes are for
+// trips by car (the CrimeRadar API scores walking and cycling only; lib/drive.ts turns drives into the app's route shape).
+// Everyday walking and cycling trips use POST /api/routes, which scores routes for crime.
 
 import { cumulative, type LatLng, type Pt } from './geo';
 import { fetchWithTimeout } from './format';
@@ -19,6 +20,7 @@ export interface RouteStep {
 export interface RawRoute { coords: Pt[]; duration: number; distance: number; steps: RouteStep[] }
 
 const OSRM_FOOT = 'https://routing.openstreetmap.de/routed-foot';
+const OSRM_CAR = 'https://routing.openstreetmap.de/routed-car';
 
 interface OsrmManeuver { type: string; modifier?: string; bearing_after?: number; exit?: number; location: [number, number] }
 interface OsrmStep { distance: number; name: string; ref?: string; maneuver: OsrmManeuver }
@@ -80,6 +82,17 @@ export async function fetchWalkRoute(from: LatLng, to: LatLng, signal?: AbortSig
   const j = (await r.json()) as OsrmResponse;
   if (j.code !== 'Ok' || !j.routes?.length) throw new Error('no route was found between these places');
   return toRoute(j.routes[0]);
+}
+
+/** Up to three driving routes between two points, the quickest first. */
+export async function fetchDriveRoutes(from: LatLng, to: LatLng, signal?: AbortSignal): Promise<RawRoute[]> {
+  const coords = [from, to].map((p) => `${p.lng.toFixed(6)},${p.lat.toFixed(6)}`).join(';');
+  const url = `${OSRM_CAR}/route/v1/driving/${coords}?overview=full&geometries=geojson&steps=true&alternatives=2`;
+  const r = await fetchWithTimeout(url, { signal }, 15000);
+  if (!r.ok) throw new Error(r.status === 429 ? 'the routing service is busy, try again in a moment' : `the routing service failed (HTTP ${r.status})`);
+  const j = (await r.json()) as OsrmResponse;
+  if (j.code !== 'Ok' || !j.routes?.length) throw new Error('no driving route was found between these places');
+  return j.routes.slice(0, 3).map(toRoute).sort((a, b) => a.duration - b.duration);
 }
 
 /** Link that opens the same walking route on openstreetmap.org. */

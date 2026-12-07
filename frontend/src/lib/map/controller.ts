@@ -14,6 +14,23 @@ import { isPhone, reducedMotion } from '../format';
 /** A touch screen (phones and tablets, an iPad included): lighter map effects. */
 const coarsePointer = () => window.matchMedia('(pointer: coarse)').matches;
 
+/**
+ * The part of the map that the floating pieces leave free on a computer, measured from the page (styles/simple.css places them):
+ * the rail at the left edge and an open panel next to it, the From and To bar with its route card at the top, the map tools at the
+ * right. A piece that is not on the screen counts as nothing.
+ */
+function desktopRoom() {
+  const box = (selector: string) => {
+    const r = document.querySelector(selector)?.getBoundingClientRect();
+    return r && r.width > 0 && r.height > 0 ? r : null;
+  };
+  const panel = box('.panel') ?? box('.sv-sheet');
+  const rail = box('.nav-dock');
+  const top = box('.trip-col');
+  const left = Math.max(panel?.right ?? 0, rail?.right ?? 0);
+  return { top: Math.max(90, Math.round((top?.bottom ?? 0) + 32)), bottom: 70, left: Math.round(left + 48), right: 90 };
+}
+
 /** Map choices kept in this browser: crime hotspots on or off, and the day/night look. */
 export type ThemeMode = 'auto' | 'day' | 'night';
 const PREF = { crime: 'crimeradar.map.crime', theme: 'crimeradar.map.theme' } as const;
@@ -693,11 +710,16 @@ export class MapController {
 
   // ---------- camera ----------
 
-  /** Room left by the side panel (desktop) or the bottom sheet (phone, with the 64 px navigation bar under it). */
+  /** Room left by the floating pieces (desktop: measured) or the bottom sheet (phone, with the 64 px navigation bar under it). */
   padding(sheetFraction = 0.48) {
-    return isPhone()
-      ? { top: 110, bottom: Math.round(window.innerHeight * sheetFraction) + 64, left: 28, right: 28 }
-      : { top: 100, bottom: 100, left: 470, right: 90 };
+    if (!isPhone()) return desktopRoom();
+    // Home on a phone has no sheet: the From and To bar at the top and the route card at the bottom (styles/simple.css).
+    const bar = document.querySelector('.route-search')?.getBoundingClientRect();
+    const card = document.querySelector('.route-result')?.getBoundingClientRect();
+    if (bar && bar.height > 0) {
+      return { top: Math.round(bar.bottom + 24), bottom: Math.round(card && card.height > 0 ? window.innerHeight - card.top + 24 : 90), left: 28, right: 28 };
+    }
+    return { top: 110, bottom: Math.round(window.innerHeight * sheetFraction) + 64, left: 28, right: 28 };
   }
 
   fit(points: Pt[], maxZoom = 16, sheetFraction?: number) {
@@ -713,7 +735,9 @@ export class MapController {
   }
 
   private offset(sheetFraction = 0.48): [number, number] {
-    return isPhone() ? [0, -Math.round(window.innerHeight * (sheetFraction / 2 - 0.02) + 32)] : [210, 0];
+    if (isPhone()) return [0, -Math.round(window.innerHeight * (sheetFraction / 2 - 0.02) + 32)];
+    const room = desktopRoom();
+    return [Math.round((room.left - room.right) / 2), Math.round((room.top - room.bottom) / 2)];
   }
 
   flyTo(lat: number, lng: number, zoom = 15, sheetFraction?: number) {
@@ -774,7 +798,7 @@ export class MapController {
     // Phones: room for the turn banner on top and the trip card at the bottom; the traveler sits about 70% down.
     return isPhone()
       ? { top: Math.round(H * 0.42), bottom: 150, left: 20, right: 20 }
-      : { top: Math.round(H * 0.4), bottom: 80, left: 470, right: 80 };
+      : { top: Math.round(H * 0.4), bottom: 80, left: desktopRoom().left, right: 80 };
   }
 
   /**
@@ -797,7 +821,7 @@ export class MapController {
     const canvas = this.map.getCanvas();
     const W = canvas.clientWidth;
     const H = canvas.clientHeight;
-    const box = isPhone() ? { x0: 30, y0: 150, x1: W - 30, y1: H * 0.5 } : { x0: 470, y0: 150, x1: W - 70, y1: H - 90 };
+    const box = isPhone() ? { x0: 30, y0: 150, x1: W - 30, y1: H * 0.5 } : { x0: desktopRoom().left, y0: 150, x1: W - 70, y1: H - 90 };
     const pt = this.map.project([p[1], p[0]]);
     if (pt.x >= box.x0 && pt.x <= box.x1 && pt.y >= box.y0 && pt.y <= box.y1) return;
     const dx = pt.x - (box.x0 + box.x1) / 2;
