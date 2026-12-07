@@ -68,6 +68,19 @@ export default function DirectionsView({ dir, setDir, onStart, hazard, onPark }:
   const [details, setDetails] = useState(false);
   /** Go on a plan for a later time: the routes are scored again for now, and the trip starts when they arrive. */
   const goWhenReady = useRef(false);
+  // Where the From and To bar ends on the screen: on a phone the map tools (layers, 3D, my location) sit just below it.
+  const tripCol = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = tripCol.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const root = document.documentElement;
+    const put = () => root.style.setProperty('--trip-col-bottom', `${Math.round(el.getBoundingClientRect().bottom)}px`);
+    const ro = new ResizeObserver(put);
+    ro.observe(el);
+    put();
+    window.addEventListener('resize', put);
+    return () => { ro.disconnect(); window.removeEventListener('resize', put); root.style.removeProperty('--trip-col-bottom'); };
+  }, []);
   const toInput = useRef<HTMLInputElement>(null);
   const optsRef = useRef<HTMLDetailsElement>(null);
   const triedGps = useRef(false);
@@ -268,7 +281,7 @@ export default function DirectionsView({ dir, setDir, onStart, hazard, onPark }:
     <section aria-label="Go somewhere" className="dir-home">
       <p className="hint dir-home-note">Choose where you go in the bar at the top of the map.</p>
       <Floating>
-        <div className="trip-col">
+        <div className="trip-col" ref={tripCol}>
           <div className="route-search" role="search" aria-label="Where do you want to go?">
             <div className="rs-fields">
               <PlaceBox label="From" placeholder="From: my location or a place" markerClass="marker-from" value={from} pendingText={fromPending}
