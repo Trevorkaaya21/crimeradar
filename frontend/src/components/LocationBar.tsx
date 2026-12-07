@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { useApp } from '../context';
+import More from './More';
 import { Icon } from './ui';
 
 export default function LocationBar({ compact }: { compact?: boolean }) {
@@ -37,10 +38,12 @@ export default function LocationBar({ compact }: { compact?: boolean }) {
       </div>
       {error && <p className="form-error" role="alert">{error}</p>}
       {!compact && (
-        <p className="hint privacy">
-          Your location stays in this browser. CrimeRadar sends it, rounded, only to its own server for alerts and safe places,
-          and to the OpenStreetMap routing server when you ask for a route. Nothing is stored. Tip: long-press or right-click the map.
-        </p>
+        <More label="How your location is used">
+          <p className="hint privacy">
+            Your location stays in this browser. CrimeRadar sends it, rounded, only to its own server for alerts and safe places,
+            and to the OpenStreetMap routing server when you ask for a route. Nothing is stored. Tip: long-press or right-click the map.
+          </p>
+        </More>
       )}
     </div>
   );

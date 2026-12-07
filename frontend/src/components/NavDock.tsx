@@ -1,10 +1,10 @@
-// The main navigation: the tabs of the panel. On a computer they stick out of its right edge like the index tabs of a notebook,
-// and the open one is joined to the panel; on a phone they are a bar under the sheet. They are the only place that switches
-// screens; the panel shows the content of the screen you are on. Each tab is a real link (#/screen), so the address always matches.
+// The main navigation. On a computer it is a slim rail at the left edge of the screen, with the brand on top: Route is Home (the map
+// with the From and To bar), and each other item opens the panel with that feature. On a phone it is the tab bar under the sheet.
+// It is the only place that switches screens. Each item is a real link (#/screen), so the address always matches.
 
 import type { CSSProperties, MouseEvent } from 'react';
 import type { View } from '../lib/nav';
-import { Floating, Icon } from './ui';
+import { Floating, Icon, Logo } from './ui';
 
 export interface WalkNav {
   practice: boolean;
@@ -15,6 +15,8 @@ export interface WalkNav {
 interface Props {
   view: View;
   onView: (v: View) => void;
+  /** The brand at the top of the rail goes Home. */
+  onHome: () => void;
   alertCount: number;
   /** A walk is on: the Walk with me item shows a live dot and the time to the next check-in. */
   walk: WalkNav | null;
@@ -26,8 +28,8 @@ interface Props {
 
 /** `short` is the word under the icon on a phone, where seven tabs share the width of the screen. */
 const ITEMS: { view: View; icon: string; label: string; short: string }[] = [
-  { view: 'explore', icon: 'map', label: 'Crime map', short: 'Map' },
   { view: 'directions', icon: 'route', label: 'Go somewhere', short: 'Route' },
+  { view: 'explore', icon: 'map', label: 'Crime map', short: 'Map' },
   { view: 'parking', icon: 'car', label: 'Parking', short: 'Park' },
   { view: 'assistant', icon: 'message', label: 'Ask', short: 'Ask' },
   { view: 'walk', icon: 'walk', label: 'Walk with me', short: 'Walk' },
@@ -35,7 +37,7 @@ const ITEMS: { view: View; icon: string; label: string; short: string }[] = [
   { view: 'alerts', icon: 'bell', label: 'Alerts', short: 'Alerts' },
 ];
 
-export default function NavDock({ view, onView, alertCount, walk, call, hidden }: Props) {
+export default function NavDock({ view, onView, onHome, alertCount, walk, call, hidden }: Props) {
   if (hidden) return null;
   // A plain click switches screens in the app. Ctrl, Cmd or middle click still opens the link in a new tab.
   const go = (v: View) => (e: MouseEvent) => {
@@ -46,6 +48,11 @@ export default function NavDock({ view, onView, alertCount, walk, call, hidden }
   return (
     <Floating>
       <nav className="nav-dock" aria-label="Main">
+        <a className="rail-brand" href="#/directions" title="CrimeRadar: Home" aria-label="CrimeRadar home" onClick={(e) => {
+          if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+          e.preventDefault();
+          onHome();
+        }}><Logo /></a>
         {ITEMS.map((it, i) => {
           const isWalk = it.view === 'walk';
           const isAlerts = it.view === 'alerts';

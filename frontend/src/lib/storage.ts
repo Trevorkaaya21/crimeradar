@@ -43,7 +43,7 @@ export function loadPrefs(): Prefs {
   const p = { ...DEFAULT_PREFS, ...saved };
   const fromSlider = (w: number): Preference => (w <= 0.25 ? 'fastest' : w <= 0.65 ? 'balanced' : 'safer');
   return {
-    mode: (['walk', 'bike'] as const).includes(p.mode) ? p.mode : 'walk',   // "car" from an older version becomes "walk"
+    mode: (['walk', 'bike', 'car'] as const).includes(p.mode) ? p.mode : 'walk',
     preference: (['fastest', 'balanced', 'safer'] as const).includes(p.preference) ? p.preference
       : Number.isFinite(saved.safetyWeight) ? fromSlider(saved.safetyWeight as number) : 'balanced',
     alerts: p.alerts !== false,

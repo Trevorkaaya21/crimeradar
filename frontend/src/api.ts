@@ -222,7 +222,7 @@ export type Heatmap = FeatureCollection<Polygon, { cell: number; intensity: numb
 
 // ---------------------------------------------------------------- routes
 
-export type Mode = 'walk' | 'bike';
+export type Mode = 'walk' | 'bike' | 'car';
 export type Preference = 'fastest' | 'balanced' | 'safer';
 export type Role = 'best' | 'mid' | 'worst';
 

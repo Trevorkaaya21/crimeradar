@@ -10,7 +10,6 @@ import ReportSheet from './components/reports/ReportSheet';
 import AlertsView from './components/alerts/AlertsView';
 import AssistantView, { initialChat, type ChatState } from './components/assistant/AssistantView';
 import DirectionsView, { initialDir, type DirState, type StartTrip } from './components/directions/DirectionsView';
-import EasyHome from './components/easy/EasyHome';
 import HelpSheet from './components/easy/HelpSheet';
 import ExploreView from './components/explore/ExploreView';
 import MapTools from './components/MapTools';
@@ -45,7 +44,7 @@ import { clearSession, loadSession, type Session } from './lib/session';
 import { DEMO_START, inSeattle, type LatLng } from './lib/geo';
 import { closeLayer, openLayer, toggleLayer, useLayer } from './lib/layerStore';
 import { SATELLITE_AVAILABLE } from './lib/map/style';
-import { NAV_START, navStep, type NavState, type View } from './lib/nav';
+import { HOME, NAV_START, navStep, type NavState, type View } from './lib/nav';
 import {
   loadPlaces, loadPrefs, loadTrips, loadUi, newId, savePlaces, savePrefs, saveTrips, saveUi,
   type Prefs, type SavedPlace, type TripRecord, type UiPrefs,
@@ -53,11 +52,11 @@ import {
 import { guidanceSteps, levelSpans, routeCoords } from './lib/trip';
 import { clockText, secondsLeft } from './lib/walk';
 
-const VIEWS: View[] = ['home', 'explore', 'directions', 'parking', 'assistant', 'alerts', 'places', 'trip', 'walk'];
-// With no address in the link, Easy mode opens on the short Home screen and Detailed view on Explore.
+const VIEWS: View[] = ['explore', 'directions', 'parking', 'assistant', 'alerts', 'places', 'trip', 'walk'];
+// The app opens on Home: the map with the From and To bar (Go somewhere). An old link to #/home opens it too.
 const viewFromHash = (): View => {
   const v = location.hash.replace(/^#\/?/, '') as View;
-  return VIEWS.includes(v) ? v : loadUi().easy ? 'home' : 'explore';
+  return VIEWS.includes(v) ? v : HOME;
 };
 let tripSeq = 0;
 
@@ -286,6 +285,8 @@ export default function App() {
   const rerouting = useRef(false);
   const rerouteTrip = useCallback(async (why: CrimeAlert) => {
     if (!plan || rerouting.current) return;
+    // A drive comes from the OSRM car server, not the API: warn, and leave the way to the driver.
+    if (plan.mode === 'car') { showToast(`${why.title} reported near the road ahead ${agoText(why.time)}. Keep your doors locked.`, { duration: 9000 }); return; }
     rerouting.current = true;
     const start = !plan.simulate && userLocation ? userLocation : plan.from;
     try {
@@ -398,11 +399,13 @@ export default function App() {
               <SurvivalView hazard={survival.hazard} hazardLabel={survival.label} alert={survival.alert}
                 otherAlerts={survival.alerts.filter((a) => a.id !== survival.alert?.id)} danger={danger} onExit={survival.exit} />
             ) : (
-              <Panel view={view} onHome={() => go('home')} alerts={survival.alerts} onAlerts={() => go('alerts')}>
-                {view === 'home' && <EasyHome onGo={go} onDemo={onDemo} />}
+              <Panel view={view} onHome={() => go(HOME)} alerts={survival.alerts} onAlerts={() => go('alerts')}>
                 {view === 'walk' && <WalkView walk={walk} juno={juno} />}
                 {view === 'explore' && <ExploreView />}
-                {view === 'directions' && <DirectionsView dir={dir} setDir={setDir} onStart={startTrip} hazard={survival.topHazard ?? 'other'} />}
+                {view === 'directions' && (
+                  <DirectionsView dir={dir} setDir={setDir} onStart={startTrip} hazard={survival.topHazard ?? 'other'}
+                    onPark={(near) => { setPark((s) => ({ ...s, near })); setView('parking'); }} />
+                )}
                 {view === 'parking' && <ParkingView park={park} setPark={setPark} />}
                 {view === 'assistant' && <AssistantView chat={chat} setChat={setChat} />}
                 {view === 'trip' && plan && danger && <TripView key={plan.id} plan={plan} danger={danger} onExit={endTrip} />}
@@ -419,14 +422,14 @@ export default function App() {
                 )}
               </Panel>
             )}
-            {/* The controls that choose what you SEE are on the map: Help and You at the top right and the map tools under them.
-                The controls that choose what you DO belong to the panel: the screen tabs on its edge (NavDock) and, on the crime map,
-                the Day Dial at the top of the panel. */}
+            {/* Home is the map with the From and To bar at the top (DirectionsView). The features are on the rail at the left edge
+                (NavDock): picking one opens the panel with that feature, and closing the panel goes back Home. Report, Help and You
+                are at the top right, and the map tools under them. On a phone the rail is the tab bar and the panel is a sheet. */}
             <TopBar menuOpen={menuOpen} onMenu={() => toggleLayer('account')} onHelp={() => openLayer('help')} hideHelp={survival.on} onReport={() => openLayer('report')} />
             <Floating><AccountMenu open={menuOpen} onClose={closeMenu} onTrip={routeTo} session={session} onSignOut={signOut} /></Floating>
             <MapTools view={view} showAreas={showAreas} onShowAreas={setShowAreas} showPlaces={showPlaces} onShowPlaces={setShowPlaces}
               threeD={threeD} onThreeD={() => setThreeD(!threeD)} onLocate={onLocateBtn} />
-            <NavDock view={view} onView={go} alertCount={survival.alerts.length + live.crimes.filter((a) => a.source !== 'police' && Date.now() - Date.parse(a.time) < 2 * 3600_000).length} walk={walkNav} call={juno.callOn} hidden={dockHidden} />
+            <NavDock view={view} onView={go} onHome={() => go(HOME)} alertCount={survival.alerts.length + live.crimes.filter((a) => a.source !== 'police' && Date.now() - Date.parse(a.time) < 2 * 3600_000).length} walk={walkNav} call={juno.callOn} hidden={dockHidden} />
             <PickBanner label={pickLabel} onCancel={cancelPick} />
             <DangerBanner notice={notice} onClose={closeNotice} />
             <HelpSheet open={helpOpen} onClose={closeHelp} hasPeople={walk.contacts.length > 0}

@@ -8,6 +8,7 @@ import type { LevelSpan } from './trip';
 const TIPS: Record<Mode, string> = {
   walk: 'Stay on busy, well-lit streets and keep your phone out of sight.',
   bike: 'Stay on main streets and keep moving; lock your bike where people can see it.',
+  car: 'Keep the doors locked, and park where people can see your car.',
 };
 
 /** The warning comes this many meters before a high stretch begins. */

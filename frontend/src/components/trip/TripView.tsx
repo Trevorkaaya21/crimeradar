@@ -55,7 +55,7 @@ function useSpokenDirections(plan: TripPlan, progress: TripProgress | null, mute
 /** "10:42 PM": when you get there. */
 const arrival = (secondsLeft: number) => new Date(Date.now() + secondsLeft * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 
-const MODE_LABEL = { walk: 'Walk', bike: 'Bike' } as const;
+const MODE_LABEL = { walk: 'Walk', bike: 'Bike', car: 'Drive' } as const;
 
 export function TurnList({ plan, progress, limit = 6 }: { plan: TripPlan; progress: TripProgress | null; limit?: number }) {
   const d = progress?.d ?? 0;
