@@ -301,7 +301,10 @@
 /* ---------- A phone: the bar under the buttons at the top, the route card above the tab bar ---------- */
 @media (max-width: 760px) {
   body[data-view="directions"] .panel { display: none; }
-  body[data-view="directions"] .map-tools { display: none; }
+  /* The map tools (layers: satellite, crime hotspots, day or night; 3D; my location) stay on Home: a column at the right
+     edge, just below the From and To bar (its bottom is measured by DirectionsView). The route card covers them when its
+     details are open. */
+  body[data-view="directions"] .map-tools { top: calc(var(--trip-col-bottom, 260px) + 10px); z-index: 13; }
   .trip-col { position: fixed; z-index: 14; top: calc(var(--gap) + var(--ctl) + 10px); left: var(--gap); right: var(--gap); display: grid; gap: 8px; }
   .route-search { padding: 3px 4px 2px; border-radius: 16px; }
   .rs-quick { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
