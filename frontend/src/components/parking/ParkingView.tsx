@@ -2,7 +2,7 @@
 // (POST /api/parking). P1 to P3 pins on the map, the reason and the evidence for each, and the OpenStreetMap credit the API returns.
 
 import { useEffect, useMemo, useState } from 'react';
-import { api, errorMessage, type ParkingResult } from '../../api';
+import { api, errorMessage, type ParkingResult, type ParkingSpot } from '../../api';
 import { useApp } from '../../context';
 import { isDarkHour, leaveAtIso, nextQuarter, seattleClock } from '../../lib/clock';
 import { isAbort } from '../../lib/format';
@@ -23,7 +23,11 @@ export const initialPark = (): ParkState => ({ near: null, when: { now: true, ti
 
 type Phase = { kind: 'empty' } | { kind: 'loading' } | { kind: 'outside' } | { kind: 'error'; message: string } | { kind: 'ready'; data: ParkingResult };
 
-export default function ParkingView({ park, setPark }: { park: ParkState; setPark: (fn: (s: ParkState) => ParkState) => void }) {
+export default function ParkingView({ park, setPark, onDirections }: {
+  park: ParkState;
+  setPark: (fn: (s: ParkState) => ParkState) => void;
+  onDirections: (from: Place, to: Place) => void;
+}) {
   const app = useApp();
   const { ctrl } = app;
   const { near, when, stay } = park;
@@ -60,6 +64,15 @@ export default function ParkingView({ park, setPark }: { park: ParkState; setPar
     ctrl.setParking((data?.spots ?? []).map((s) => ({ id: s.id, lat: s.lat, lng: s.lng, title: `${s.id}: ${s.name}` })), selected, setSelected);
   }, [ctrl, data, selected]);
   useEffect(() => () => { ctrl.setParking([]); ctrl.setEndpoints(null, null); }, [ctrl]);
+
+  // Directions to a parking spot: from where the user is now, by car.
+  const directions = (s: ParkingSpot) => {
+    const to: Place = { name: `${s.id}: ${s.name}`, detail: 'Parking', lat: s.lat, lng: s.lng, kind: 'pin' };
+    const go = (here: { lat: number; lng: number }) =>
+      onDirections({ name: 'My location', detail: 'Your location', lat: here.lat, lng: here.lng, kind: 'gps' }, to);
+    if (app.location) go(app.location);
+    else app.locate().then(go).catch((e: Error) => app.toast(e.message));
+  };
 
   const pick = () => app.startPick('Tap the map where you are going', (q) => set({ near: { name: 'Pinned point', detail: `${q.lat.toFixed(4)}, ${q.lng.toFixed(4)}`, lat: q.lat, lng: q.lng, kind: 'pin' } }));
   const onPick = (p: Place) => {
@@ -149,6 +162,10 @@ export default function ParkingView({ park, setPark }: { park: ParkState; setPar
                     {s.osmRef && <> {' '}<a href={`https://www.openstreetmap.org/${s.osmRef}`} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()}>View on OpenStreetMap ↗</a></>}
                   </p>
                 )}
+                <button className="btn btn-primary btn-sm" type="button"
+                  onClick={(e) => { e.stopPropagation(); directions(s); }}>
+                  <Icon name="route" className="icon-sm" />Directions
+                </button>
               </div>
             ))}
             {data.attribution && <p className="hint attribution">Parking data: {data.attribution}</p>}

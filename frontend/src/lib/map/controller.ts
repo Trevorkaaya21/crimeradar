@@ -116,6 +116,7 @@ export class MapController {
   /** Day, night, or auto (the look follows the hour the app is showing). */
   themeMode: ThemeMode = (['day', 'night'].includes(readPref(PREF.theme) ?? '') ? readPref(PREF.theme) : 'auto') as ThemeMode;
   private autoDark = false;
+  private terrainTimer = 0;
   loaded = false;
   private queue: (() => void)[] = [];
   private terrainFailed = false;
@@ -439,6 +440,18 @@ export class MapController {
     if (SATELLITE_AVAILABLE) this.map.setPaintProperty(SAT_LAYER, 'raster-brightness-max', dark ? SAT_NIGHT_BRIGHTNESS : 1);
     if (SAT_HD) this.map.setPaintProperty(SAT_HD_LAYER, 'raster-brightness-max', dark ? SAT_NIGHT_BRIGHTNESS : 1);
     this.map.setSky(skyFor(dark ? PALETTE.night : PALETTE.day, dark));
+    this.redrawTerrain();
+  }
+
+  /** With 3D terrain on, MapLibre draws the map from a cached picture and does not redraw it when only the colors
+   *  change, so the old look stayed until the map moved (Night looked light, Day looked dark). Setting the terrain
+   *  again after the 0.9 s color fade makes it draw the new look. */
+  private redrawTerrain() {
+    window.clearTimeout(this.terrainTimer);
+    this.terrainTimer = window.setTimeout(() => {
+      const terrain = this.map.getTerrain();
+      if (terrain) this.map.setTerrain(terrain);
+    }, 1000);
   }
 
   /** 3D: tilt the camera, show 3D buildings and terrain. */
