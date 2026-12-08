@@ -406,7 +406,10 @@ export default function App() {
                   <DirectionsView dir={dir} setDir={setDir} onStart={startTrip} hazard={survival.topHazard ?? 'other'}
                     onPark={(near) => { setPark((s) => ({ ...s, near })); setView('parking'); }} />
                 )}
-                {view === 'parking' && <ParkingView park={park} setPark={setPark} />}
+                {view === 'parking' && (
+                  <ParkingView park={park} setPark={setPark}
+                    onDirections={(from, to) => { setDir((d) => ({ ...d, mode: 'car', from, to })); setView('directions'); }} />
+                )}
                 {view === 'assistant' && <AssistantView chat={chat} setChat={setChat} />}
                 {view === 'trip' && plan && danger && <TripView key={plan.id} plan={plan} danger={danger} onExit={endTrip} />}
                 {view === 'alerts' && (
